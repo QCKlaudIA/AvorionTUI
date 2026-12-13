@@ -7,6 +7,7 @@
     avoriontui update [--if-no-players] [--rebuild]
     avoriontui backup [GALAXY]  back up a galaxy (default: the active one)
     avoriontui say MESSAGE      broadcast to the game chat
+    avoriontui kick|ban|unban NAME   exact player name
     avoriontui set-api-key      save the optional Steam Web API key (hidden prompt, paste works)
 
 Structure copied from SatisfactoryTUI/factorioTUI __main__.py (argparse, access check, logging
@@ -40,6 +41,9 @@ def _build_parser() -> argparse.ArgumentParser:
     up.add_argument("--rebuild", action="store_true", help="rebuild the current build")
     bk = sub.add_parser("backup", help="back up a galaxy (default: the active one)")
     bk.add_argument("galaxy", nargs="?", default=None, help="galaxy name")
+    for action in ("kick", "ban", "unban"):
+        pa = sub.add_parser(action, help=f"{action} a player (exact name, case matters)")
+        pa.add_argument("name", nargs="+", help="player name")
     sy = sub.add_parser("say", help="broadcast a message to the game chat")
     sy.add_argument("message", nargs="+", help="the message")
     sub.add_parser("set-api-key", help="save the optional Steam Web API key (prompts, input hidden)")
@@ -119,6 +123,12 @@ def _cmd_say(settings: Settings, user: InvokingUser, args) -> None:
     ops.say(settings, user, " ".join(args.message))
 
 
+def _player_cmd(action: str) -> Callable:
+    def run(settings: Settings, user: InvokingUser, args) -> None:
+        _print_lines(getattr(ops, action)(settings, user, " ".join(args.name)))
+    return run
+
+
 def _cmd_set_api_key(settings: Settings, user: InvokingUser, args) -> None:
     """Key entry outside the TUI: a plain terminal prompt accepts pasting, input is not echoed."""
     key = _prompt("Steam Web API key (hidden, paste it here): ", hidden=True)
@@ -132,6 +142,7 @@ COMMANDS: dict[str, Callable] = {
     "status": _cmd_status, "start": _cmd_start, "stop": _cmd_stop, "restart": _cmd_restart,
     "install": _cmd_install, "update": _cmd_update, "backup": _cmd_backup, "say": _cmd_say,
     "set-api-key": _cmd_set_api_key,
+    "kick": _player_cmd("kick"), "ban": _player_cmd("ban"), "unban": _player_cmd("unban"),
 }
 
 

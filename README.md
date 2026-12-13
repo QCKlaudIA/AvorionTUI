@@ -127,7 +127,8 @@ at once: while one runs an operation the others see who is busy and wait.
 
 Service state, build, ports, server name and max players (read from `server.ini`), players
 online (from RCON), and the recent activity. Buttons: **Start**, **Stop**, **Restart**,
-**Say**, **Save now**, **Backup galaxy**. Stop and Restart announce, save through RCON and stop
+**Say**, **Kick**, **Ban**, **Unban**, **Save now**, **Backup galaxy**. Kick, Ban and Unban take the
+exact player name (case matters, no reason); they send `/kick`, `/ban` and `/unban` over RCON. Stop and Restart announce, save through RCON and stop
 cleanly; if that takes more than 90 seconds systemd stops the container. The activity box lists
 crashes and restarts from the journal with the reason, from all users.
 
@@ -204,6 +205,7 @@ avoriontui install               build the image and write the unit (does not st
 avoriontui update [--if-no-players] [--rebuild]
 avoriontui backup [GALAXY]       back up a galaxy (default: the active one)
 avoriontui say MESSAGE           broadcast to the game chat
+avoriontui kick|ban|unban NAME   exact player name
 avoriontui set-api-key           hidden prompt, optional Steam Web API key
 ```
 
@@ -243,7 +245,7 @@ the full list is in `QUESTIONS.md`, the plan in `PLAN.md`:
 
 - the `AvorionServer` flags (`--datapath`, `--galaxy-name`, `--port`),
 - the `server.ini` key names the editor knows,
-- the RCON commands (`/save /stop /say /kick /ban /players`) and the reply format,
+- the replies of `/kick`, `/ban` and `/unban`,
 - whether the pre-seeded RCON password survives the first start,
 - the log line that means "server is ready",
 - the Steam branch names,

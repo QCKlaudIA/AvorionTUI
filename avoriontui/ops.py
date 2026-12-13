@@ -86,11 +86,26 @@ def save_now(settings: Settings, user: InvokingUser) -> None:
         system.audit(user.name, "save", settings.active_galaxy)
 
 
-def kick(settings: Settings, user: InvokingUser, name: str, reason: str = "") -> None:
-    with system.operation_lock(user.name, "kick"):
-        _need_running(settings, "kick a player")
-        rcon.kick(settings, name, reason)
-        system.audit(user.name, "kick", f"{name} {reason}".strip())
+def _player_action(settings: Settings, user: InvokingUser, action: str, name: str) -> list[str]:
+    """kick / ban / unban through RCON; returns the server's reply (VERIFY the wording) for the user."""
+    func = {"kick": rcon.kick, "ban": rcon.ban, "unban": rcon.unban}[action]
+    with system.operation_lock(user.name, action):
+        _need_running(settings, f"{action} a player")
+        reply = " ".join(func(settings, name).split())
+        system.audit(user.name, action, " ".join(name.split()))
+        return [reply[:200]] if reply else [f"{action}: sent for {name}"]
+
+
+def kick(settings: Settings, user: InvokingUser, name: str) -> list[str]:
+    return _player_action(settings, user, "kick", name)
+
+
+def ban(settings: Settings, user: InvokingUser, name: str) -> list[str]:
+    return _player_action(settings, user, "ban", name)
+
+
+def unban(settings: Settings, user: InvokingUser, name: str) -> list[str]:
+    return _player_action(settings, user, "unban", name)
 
 
 # --- galaxies ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 """Dashboard: service state, build/branch, active galaxy, players, activity + crash log.
 
-Buttons: Start, Stop, Restart, Say, Save now, Backup galaxy (all quiet).
+Buttons: Start, Stop, Restart, Say, Kick, Ban, Unban, Save now, Backup galaxy (all quiet).
 Adapted from SatisfactoryTUI/factorioTUI.
 """
 
@@ -34,6 +34,7 @@ class DashboardScreen(Screen):
     def __init__(self) -> None:
         super().__init__()
         self._players = 0
+        self._names: list[str] = []
         self._running = False
 
     def compose(self) -> ComposeResult:
@@ -47,6 +48,9 @@ class DashboardScreen(Screen):
             yield Button("Stop", id="stop", variant="error")
             yield Button("Restart", id="restart", variant="warning")
             yield Button("Say", id="say")
+            yield Button("Kick", id="kick")
+            yield Button("Ban", id="ban", variant="error")
+            yield Button("Unban", id="unban")
             yield Button("Save now", id="save")
             yield Button("Backup galaxy", id="backup")
         yield Footer()
@@ -110,6 +114,7 @@ class DashboardScreen(Screen):
             self._running = st.running
         players = data.get("players") or []
         self._players = len(players)
+        self._names = list(players)
         game = [f"Galaxy   {escape(settings.active_galaxy)}"]
         if data.get("rcon_error"):
             game.append(f"[red]RCON: {escape(data['rcon_error'])}[/red]")
@@ -152,6 +157,29 @@ class DashboardScreen(Screen):
             if text:
                 self.app.run_operation("Say", ops.say, self.app.settings, self.app.user, text, quiet=True)
         self.app.push_screen(InputDialog("Message to all players:", validator=lambda v: None if v.strip() else "empty"), got)
+
+    def _player_action(self, action: str, verb: str) -> None:
+        app = self.app
+
+        def got(name: str | None) -> None:
+            if name and name.strip():
+                app.run_operation(verb, getattr(ops, action), app.settings, app.user, name.strip(), quiet=True)
+        text = f"Exact player name to {action} (case matters):"
+        if action != "unban" and self._names:
+            text += "\nOnline: " + ", ".join(self._names)
+        app.push_screen(InputDialog(text, validator=lambda v: None if v.strip() else "empty"), got)
+
+    @on(Button.Pressed, "#kick")
+    def _kick(self) -> None:
+        self._player_action("kick", "Kick player")
+
+    @on(Button.Pressed, "#ban")
+    def _ban(self) -> None:
+        self._player_action("ban", "Ban player")
+
+    @on(Button.Pressed, "#unban")
+    def _unban(self) -> None:
+        self._player_action("unban", "Unban player")
 
     @on(Button.Pressed, "#save")
     def _save(self) -> None:

@@ -62,7 +62,8 @@ def test_cli_parser_and_dispatch(monkeypatch):
     assert p.parse_args(["update", "--if-no-players"]).if_no_players
     assert p.parse_args(["say", "hello", "world"]).message == ["hello", "world"]
     assert p.parse_args(["backup"]).galaxy is None
-    assert set(cli.COMMANDS) == {"status", "start", "stop", "restart", "install", "update", "backup", "say", "set-api-key"}
+    assert set(cli.COMMANDS) == {"status", "start", "stop", "restart", "install", "update", "backup", "say", "set-api-key",
+                               "kick", "ban", "unban"}
 
 
 def test_cli_main_error_exit_codes(env, monkeypatch, capsys, user):
@@ -99,3 +100,31 @@ def test_start_moves_misplaced_rcon_password(settings, user, monkeypatch):
     ops.start_server(settings, user)
     assert ini.read_text() == "[Networking]\nrconPassword=oldpw\n"
     assert server_ini.rcon_state(ini) == "set" and "rcon-before=misplaced" in config.LOG_FILE.read_text()
+
+
+def test_kick_ban_unban(settings, user, monkeypatch, capsys):
+    sent = []
+    monkeypatch.setattr(service, "is_active", lambda s: True)
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or "Player banned.\n")
+    assert ops.kick(settings, user, "  Some  Pilot ") == ["Player banned."]
+    ops.ban(settings, user, "Bad")
+    ops.unban(settings, user, "Bad")
+    assert sent == ["/kick Some Pilot", "/ban Bad", "/unban Bad"]
+    log = config.LOG_FILE.read_text()
+    assert "kick Some Pilot" in log and "ban Bad" in log and "unban Bad" in log
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: "")
+    assert ops.kick(settings, user, "x") == ["kick: sent for x"]
+    with pytest.raises(ValueError):
+        ops.kick(settings, user, "   ")
+    monkeypatch.setattr(service, "is_active", lambda s: False)
+    with pytest.raises(system.CommandError):
+        ops.ban(settings, user, "x")
+
+
+def test_cli_player_commands(settings, user, monkeypatch, capsys):
+    monkeypatch.setattr(service, "is_active", lambda s: True)
+    sent = []
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or "ok")
+    args = cli._build_parser().parse_args(["kick", "Some", "Pilot"])
+    cli.COMMANDS["kick"](settings, user, args)
+    assert sent == ["/kick Some Pilot"] and "ok" in capsys.readouterr().out

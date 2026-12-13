@@ -186,9 +186,21 @@ def say(settings: Settings, message: str) -> None:
     send(settings, f"/say {_safe_text(message)}")
 
 
-def kick(settings: Settings, name: str, reason: str = "") -> None:
-    send(settings, f"/kick {_safe_text(name)} {' '.join(reason.split())}".rstrip())
+def _player_command(settings: Settings, command: str, name: str) -> str:
+    """kick / ban / unban take the exact player name as their only argument (no reason)."""
+    name = " ".join(name.split())
+    if not name:
+        raise ValueError("empty player name")
+    return send(settings, f"/{command} {name}")
 
 
-def ban(settings: Settings, name: str, reason: str = "") -> None:
-    send(settings, f"/ban {_safe_text(name)} {' '.join(reason.split())}".rstrip())
+def kick(settings: Settings, name: str) -> str:
+    return _player_command(settings, "kick", name)
+
+
+def ban(settings: Settings, name: str) -> str:
+    return _player_command(settings, "ban", name)
+
+
+def unban(settings: Settings, name: str) -> str:
+    return _player_command(settings, "unban", name)
