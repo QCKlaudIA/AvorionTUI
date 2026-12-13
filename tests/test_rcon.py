@@ -118,6 +118,13 @@ def test_say_never_runs_a_command(settings):
     ("alice\nbob\n", ["alice", "bob"]),
     ("------\n#1 Player_One\n- Player One", ["Player_One", "Player One"]),
     ("Player", []),
+    ("Online players (1): Jay", ["Jay"]),
+    ("Online players (1): Smith, John", ["Smith, John"]),
+    ("Online players (2): Jay, Bob Two", ["Jay", "Bob Two"]),
+    ("Online players (0):", []),
+    ("Online players (2):\nJay\nBob", ["Jay", "Bob"]),
+    ("online players: Jay", ["Jay"]),
+    ("Player: Jay", ["Jay"]),
 ])
 def test_parse_players(text, names):
     assert rcon.parse_players(text) == names

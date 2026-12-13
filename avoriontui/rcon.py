@@ -136,6 +136,8 @@ def _safe_text(message: str) -> str:
 
 
 _HEADER_RE = re.compile(r"^players?(\s+(online|connected|list))?\s*(\(\d+\)|\d+)?\s*:?\s*(\d+)?$", re.IGNORECASE)
+# "Online players (1): NAME" (seen on a real server): header and names on one line
+_INLINE_RE = re.compile(r"^(?:online\s+)?players?(?:\s+online)?\s*(?:\((\d+)\))?\s*:\s*(.*)$", re.IGNORECASE)
 _SEPARATOR_RE = re.compile(r"^[-=+|_\s]+$")
 _INDEX_RE = re.compile(r"^(\d+\s*[.):]|#\s*\d+|[-*\u2022])\s*")
 _last_unparsed = ""
@@ -148,6 +150,13 @@ def parse_players(text: str) -> list[str]:
     for line in text.splitlines():
         line = line.strip()
         if not line or _SEPARATOR_RE.match(line) or _HEADER_RE.match(line):
+            continue
+        inline = _INLINE_RE.match(line)
+        if inline:
+            count, rest = inline.group(1), inline.group(2).strip()
+            if rest and not rest.isdigit():
+                # a single player is taken whole (a name may contain a comma), several are split on commas
+                names.extend([rest] if count == "1" else [n.strip() for n in rest.split(",") if n.strip()])
             continue
         line = _INDEX_RE.sub("", line).strip()
         if line:
