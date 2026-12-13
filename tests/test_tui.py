@@ -396,3 +396,27 @@ def test_new_galaxy_asks_name_seed_and_difficulty(settings, user, env, monkeypat
         await app.workers.wait_for_complete()
         assert seen == [("seedtest", "12345", -2)]
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_settings_reload_after_active_galaxy_changes(settings, user, env, monkeypatch):
+    _patch(monkeypatch)
+    for name, seed in (("avorion_galaxy", "1"), ("second", "12345")):
+        d = settings.galaxies_dir / name
+        d.mkdir(exist_ok=True)
+        (d / "server.ini").write_text(f"[Game]\nSeed={seed}\n")
+
+    def seed_shown(app):
+        ini = app.screen.query_one("#ini")
+        return [str(ini.get_row_at(i)[1]) for i in range(ini.row_count) if str(ini.get_row_at(i)[0]) == "Seed"]
+
+    async def body(app, pilot):
+        await pilot.press("c")
+        await pilot.pause(0.5)
+        assert seed_shown(app) == ["1"]
+        await pilot.press("d")
+        await pilot.pause(0.3)
+        settings.active_galaxy = "second"                     # what Galaxies > Set active does
+        await pilot.press("c")
+        await pilot.pause(0.5)
+        assert seed_shown(app) == ["12345"]
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)

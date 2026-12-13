@@ -79,6 +79,7 @@ class AvorionTUI(App):
         if self.screen.__class__ is self.SCREENS[name]:
             return
         self.switch_screen(name)
+        self.call_after_refresh(self._refresh_screen)     # named screens are kept: show current data
 
     @staticmethod
     def _mtime() -> float:
