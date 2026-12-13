@@ -31,7 +31,7 @@ class SettingsScreen(Screen):
     DEFAULT_CSS = """
     SettingsScreen VerticalScroll { padding: 1 2; }
     SettingsScreen Button { margin: 1 2 0 0; }
-    SettingsScreen DataTable { height: 12; border: round $primary; }
+    SettingsScreen DataTable { height: auto; border: round $primary; }
     SettingsScreen .row { height: auto; }
     """
     BINDINGS = [("r", "refresh", "Refresh")]
@@ -158,6 +158,29 @@ class SettingsScreen(Screen):
             f"{escape(str(path))}: {shown} editable value(s), {mode}. Editing needs the server stopped; "
             "changes apply at the next start." + ("" if self._advanced else " Use Advanced for every key."))
         self.query_one("#toggle-advanced", Button).label = "Common keys only" if self._advanced else "Advanced: all keys"
+        self.call_after_refresh(self._fit_table)
+
+    def _fit_table(self) -> None:
+        """Height of the key table: as many rows as there are keys, or what fits on the screen,
+        whichever is smaller (the hint above and the buttons below stay visible)."""
+        try:
+            table = self.query_one("#ini", DataTable)
+            pane = self.query_one("#tab-server VerticalScroll")
+            hint = self.query_one("#ini-hint", Static)
+            row = self.query_one("#tab-server .row")
+        except Exception:
+            return
+        if pane.size.height <= 0:                      # tab not shown yet: fitted again when it is
+            return
+        free = pane.size.height - 2 - hint.outer_size.height - row.outer_size.height   # 2 = pane padding
+        table.styles.height = max(5, min(table.row_count + 3, free))                   # +3 = header and border
+
+    def on_resize(self, event: Any) -> None:
+        self.call_after_refresh(self._fit_table)
+
+    @on(TabbedContent.TabActivated)
+    def _tab_changed(self) -> None:
+        self.call_after_refresh(self._fit_table)
 
     # --- server tab ----------------------------------------------------------------------------
     @on(Button.Pressed, "#edit-ini")

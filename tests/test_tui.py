@@ -226,3 +226,28 @@ def test_mods_screen_shows_custom_code_error(settings, user, env, monkeypatch):
         await pilot.pause(0.3)
         assert "custom code" in _text(app.screen.query_one("#hint"))
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_ini_table_is_as_tall_as_its_rows_or_the_screen(settings, user, env, monkeypatch):
+    _patch(monkeypatch)
+    many = "\n".join(f"Key{i}=v{i}" for i in range(120))
+    (settings.galaxy_dir / "server.ini").write_text("[Game]\nName=x\nMaxPlayers=10\nSeed=1\n" + many + "\n")
+
+    async def body(app, pilot):
+        await pilot.press("c")
+        await pilot.pause(0.6)
+        screen = app.screen
+        table = screen.query_one("#ini")
+        assert table.row_count == 3
+        assert table.outer_size.height == 3 + 3                      # rows + header + border: no empty space
+        screen.query_one("#toggle-advanced").press()
+        await pilot.pause(0.6)
+        assert table.row_count == 123
+        button = screen.query_one("#edit-ini")
+        assert table.outer_size.height < 123 + 3                      # capped to what fits ...
+        assert table.outer_size.height > 10                           # ... but uses the space
+        assert button.region.bottom <= screen.size.height             # buttons stay on screen
+        screen.query_one("#toggle-advanced").press()
+        await pilot.pause(0.6)
+        assert table.outer_size.height == 6
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)
