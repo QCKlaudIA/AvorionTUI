@@ -251,3 +251,31 @@ def test_ini_table_is_as_tall_as_its_rows_or_the_screen(settings, user, env, mon
         await pilot.pause(0.6)
         assert table.outer_size.height == 6
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_quit_waits_for_running_operation_only(settings, user, env, monkeypatch):
+    import threading
+    _patch(monkeypatch)
+    release = threading.Event()
+    exits = []
+
+    async def body(app, pilot):
+        monkeypatch.setattr(app, "exit", lambda *a, **k: exits.append(1))
+        app.run_operation("Slow op", lambda: release.wait(10) and None, quiet=True)
+        await pilot.pause(0.2)
+        assert app.operations_running() == 1
+        await pilot.press("q")
+        await pilot.pause(0.2)
+        assert not exits and app._quit_pending                    # still running: no exit yet
+        release.set()
+        for _ in range(50):
+            await pilot.pause(0.1)
+            if exits:
+                break
+        assert exits and app.operations_running() == 0            # quits by itself when the operation ended
+        exits.clear()
+        app._quit_pending = False
+        await pilot.press("q")
+        await pilot.pause(0.2)
+        assert exits                                              # nothing running: immediate
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)

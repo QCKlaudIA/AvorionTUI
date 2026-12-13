@@ -8,6 +8,9 @@ Screens that are not written yet answer with a notice instead of crashing.
 
 import dataclasses
 import logging
+import os
+import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -55,6 +58,9 @@ class AvorionTUI(App):
         self.sub_title = user.name
         self._config_mtime = self._mtime()
         self.last_dir: Path | None = None         # remembered by the file picker
+        self._ops_lock = threading.Lock()
+        self._ops_running = 0                     # operations started with run_operation and not finished
+        self._quit_pending = False
 
     def on_mount(self) -> None:
         installed = installer.is_installed(self.settings)
@@ -110,6 +116,8 @@ class AvorionTUI(App):
         dialog = None if quiet else ProgressLogDialog(title)
         if dialog is not None:
             self.push_screen(dialog)
+        with self._ops_lock:
+            self._ops_running += 1
 
         def work() -> None:
             if dialog is not None:
@@ -130,13 +138,34 @@ class AvorionTUI(App):
             except Exception as exc:                      # shown to the user, details in the app log
                 log.exception("operation %r failed", title)
                 ok, message = False, f"{type(exc).__name__}: {exc}"
+            with self._ops_lock:
+                self._ops_running -= 1
             if dialog is not None:
                 self.call_from_thread(dialog.finish, ok, message)
                 self.call_from_thread(self._operation_done, title, ok)
             else:
                 self.call_from_thread(self._quiet_done, title, ok, lines, message)
+            self.call_from_thread(self._quit_if_pending)
 
         self.run_worker(work, thread=True, exit_on_error=False, name=title)
+
+    def action_quit(self) -> None:
+        """Quit now, unless an operation (install, update, restore, ...) is still running: that one
+        must finish first, so the TUI closes as soon as it is done."""
+        if self.operations_running():
+            self._quit_pending = True
+            self.notify("An operation is still running; the TUI closes when it has finished.",
+                        severity="warning", timeout=10)
+            return
+        self.exit()
+
+    def operations_running(self) -> int:
+        with self._ops_lock:
+            return self._ops_running
+
+    def _quit_if_pending(self) -> None:
+        if self._quit_pending and not self.operations_running():
+            self.exit()
 
     def _quiet_done(self, title: str, ok: bool, lines: list[str], message: str) -> None:
         if not ok:
@@ -157,4 +186,13 @@ class AvorionTUI(App):
 
 
 def main(settings: Settings, user: InvokingUser) -> None:
-    AvorionTUI(settings, user).run()
+    app = AvorionTUI(settings, user)
+    app.run()
+    if app.operations_running():
+        return                                  # interrupted while an operation runs: let it finish normally
+    # Only read-only lookups can still be running here (dashboard: Steam build, journal, RCON). Python
+    # would wait for those threads, up to minutes for the Steam lookup, so leave right away.
+    logging.shutdown()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
