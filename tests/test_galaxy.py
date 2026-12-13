@@ -62,7 +62,7 @@ def test_validate_and_list(settings):
 def test_create_galaxy(settings):
     path = galaxy.create_galaxy(settings, "new1", seed="hello", difficulty=2)
     ini = (path / "server.ini").read_text()
-    assert "rconPassword=" in ini and "seed=hello" in ini and "difficulty=2" in ini
+    assert "rconPassword=" in ini and "Seed=hello" in ini and "Difficulty=2" in ini
     assert rcon.read_password(path)
     with pytest.raises(FileExistsError):
         galaxy.create_galaxy(settings, "new1")

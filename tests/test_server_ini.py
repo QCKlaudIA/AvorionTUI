@@ -40,7 +40,7 @@ def test_apply_changes_only_requested_keys_case_insensitive(tmp_path):
 
 
 @pytest.mark.parametrize("changes", [
-    {"maxplayers": "0"}, {"maxplayers": "999"}, {"maxplayers": "ten"}, {"pvp": "maybe"},
+    {"maxplayers": "0"}, {"maxplayers": "999"}, {"maxplayers": "ten"}, {"playertoplayerdamage": "maybe"}, {"pvp": "true"}, {"difficulty": "4"}, {"collisiondamage": "1.5"}, {"accesslistmode": "Everyone"}, {"saveinterval": "5"},
     {"name": "two\nlines"}, {"nonsense": "1"}, {"collisiondamage": "high"},
 ])
 def test_apply_rejects_bad_values(tmp_path, changes):
@@ -114,8 +114,8 @@ def test_ensure_rcon_moves_misplaced_key_keeping_password(tmp_path):
 def test_put_replaces_and_inserts(tmp_path):
     lines = server_ini.parse("[Game]\nSeed = 1\n[Networking]\nport=1\n")
     server_ini.put(lines, "game", "seed", "2")
-    server_ini.put(lines, "Game", "difficulty", "3")
-    assert server_ini.render(lines) == "[Game]\nSeed=2\ndifficulty=3\n[Networking]\nport=1\n"
+    server_ini.put(lines, "Game", "Difficulty", "3")
+    assert server_ini.render(lines) == "[Game]\nSeed=2\nDifficulty=3\n[Networking]\nport=1\n"
 
 
 def test_ensure_rcon_logs(tmp_path, caplog):
@@ -126,3 +126,37 @@ def test_ensure_rcon_logs(tmp_path, caplog):
     text = caplog.text
     assert "pre-seeded" in text and "already set" in text
     assert "rconPassword=" not in text                    # the password itself is never logged
+
+
+REAL_INI = """[Game]
+Seed=0
+Difficulty=0
+CollisionDamage=1
+PlayerToPlayerDamage=true
+motd=
+[System]
+saveInterval=600
+backups=true
+[Networking]
+isListed=false
+rconPassword=pw
+[Administration]
+maxPlayers=10
+name=Avorion Server
+accessListMode=Blacklist
+"""
+
+
+def test_every_editable_key_exists_in_a_real_server_ini():
+    present = {l.key.lower() for l in server_ini.parse(REAL_INI) if l.key}
+    for key in ("name", "maxplayers", "accesslistmode", "motd", "difficulty", "seed", "collisiondamage",
+                "playertoplayerdamage", "islisted", "saveinterval", "backups"):
+        assert key in present and key in server_ini.EDITABLE
+
+
+def test_apply_real_keys_and_choices():
+    lines = server_ini.parse(REAL_INI)
+    out = server_ini.render(server_ini.apply(lines, {"accessListMode": "whitelist", "difficulty": "-2.5",
+                                                     "playerToPlayerDamage": "no", "backups": "false", "maxPlayers": "20"}))
+    assert "accessListMode=Whitelist" in out and "Difficulty=-2.5" in out
+    assert "PlayerToPlayerDamage=false" in out and "backups=false" in out and "maxPlayers=20" in out

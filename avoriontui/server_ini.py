@@ -5,9 +5,8 @@ Avorion writes the file itself (on first start) and may rewrite it, so we:
 - only change keys that already exist (key names are matched case-insensitively),
 - never edit it while the server runs (changes apply on restart anyway).
 
-The names in EDITABLE are best guesses and still have to be VERIFIED against a file
-the server generated (QUESTIONS.md): until then a key that is not in the file is
-reported instead of invented.
+The names in EDITABLE were checked against the readme of a real server (2.5.13). A key that
+is not in the file is reported instead of invented.
 """
 
 import logging
@@ -23,18 +22,33 @@ _SECTION_RE = re.compile(r"^\s*\[([^\]\r\n]*)\]\s*$")
 _KEY_RE = re.compile(r"^(\s*)([^\s=;#\[][^=]*?)(\s*=\s*)(.*?)(\s*)$")
 _VALUE_BAD = re.compile(r"[\x00-\x1f\x7f]")
 
-# lowercase key -> type. VERIFY names against a generated server.ini.
+# lowercase key -> type, checked against the `server.ini - readme.txt` of a real 2.5.13 server.
+# Only keys that already exist in the file are edited (the server writes them all on first start).
 EDITABLE: dict[str, type] = {
+    # [Administration]
     "name": str,
     "description": str,
     "password": str,
     "maxplayers": int,
-    "difficulty": str,
-    "seed": str,
-    "pvp": bool,
-    "collisiondamage": float,
+    "pausable": bool,
     "accesslistmode": str,                 # Whitelist / Blacklist; the lists are whitelist.txt / blacklist.txt
+    # [Game]
+    "motd": str,
+    "difficulty": float,
+    "seed": str,                           # changing it on a running galaxy can break saves
+    "collisiondamage": float,
+    "playertoplayerdamage": bool,
+    "samestartsector": bool,
+    # [Networking]
+    "islisted": bool,
+    # [System]
+    "saveinterval": int,
+    "backups": bool,                       # the game's own hourly backups (~/.avorion/backups)
 }
+RANGES: dict[str, tuple[float, float]] = {
+    "maxplayers": (1, 128), "difficulty": (-3, 3), "collisiondamage": (0, 1), "saveinterval": (30, 86400),
+}
+CHOICES: dict[str, tuple[str, ...]] = {"accesslistmode": ("Whitelist", "Blacklist")}
 SECRET_KEYS = ("rconPassword", "password")   # never prefilled in the TUI
 RCON_KEY = "rconPassword"
 RCON_SECTION = "Networking"      # the server only reads rconPassword/rconPort inside [Networking]
@@ -102,15 +116,16 @@ def validate(changes: dict[str, str]) -> list[str]:
         if not isinstance(value, str) or _VALUE_BAD.search(value):
             problems.append(f"{key}: must be one line of text")
             continue
+        low = key.lower()
         if kind is int and not re.fullmatch(r"-?\d{1,9}", value):
             problems.append(f"{key}: must be a whole number")
-        elif kind is int and key.lower() == "maxplayers" and not 1 <= int(value) <= 128:
-            problems.append(f"{key}: must be 1-128")
-        elif kind is float:
-            try:
-                float(value)
-            except ValueError:
-                problems.append(f"{key}: must be a number")
+        elif kind is float and not re.fullmatch(r"-?\d{1,9}(\.\d{1,9})?", value):
+            problems.append(f"{key}: must be a number")
+        elif kind in (int, float) and low in RANGES and not RANGES[low][0] <= float(value) <= RANGES[low][1]:
+            lo, hi = RANGES[low]
+            problems.append(f"{key}: must be {lo:g} to {hi:g}")
+        elif low in CHOICES and value.lower() not in {c.lower() for c in CHOICES[low]}:
+            problems.append(f"{key}: must be one of {', '.join(CHOICES[low])}")
         elif kind is bool and value.lower() not in _BOOLS:
             problems.append(f"{key}: must be true or false")
     return problems
@@ -125,6 +140,8 @@ def apply(lines: list[IniLine], changes: dict[str, str]) -> list[IniLine]:
     for key, value in changes.items():
         if EDITABLE.get(key.lower()) is bool:
             value = _BOOLS[value.lower()]
+        elif key.lower() in CHOICES:
+            value = next(c for c in CHOICES[key.lower()] if c.lower() == value.lower())
         for i, line in enumerate(out):
             if line.key is not None and line.key.lower() == key.lower():
                 m = _KEY_RE.match(line.raw)

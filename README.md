@@ -156,9 +156,12 @@ admins, lists, mods) needs the server stopped first.
 
 ## Settings
 
-- **Server**: edit `server.ini` (name, description, password, max players, difficulty, seed,
-  PvP, collision damage, ...). `server.ini` is the single source; comments and unknown keys are
-  kept. Secrets are hidden.
+- **Server**: edit `server.ini` (name, description, password, max players, access list mode, message
+  of the day, difficulty, seed, collision damage, player-to-player damage, same start sector, listed,
+  save interval, the game's own hourly backups, pausable). `server.ini` is the single source;
+  comments and all other keys are kept, and only keys the server has already written are edited.
+  Secrets are hidden. The game keeps its own hourly backups in `/opt/avorion/home/.avorion/backups`
+  unless you set `backups=false`.
 - **Container**: game and RCON port, backups to keep, images to keep, backup format
   (`tar.gz` or `tar.zst`), Steam Web API key (optional, for Workshop search).
 - **Players**: admins (`admin.xml`), whitelist and blacklist (`whitelist.txt` / `blacklist.txt`), all by
@@ -244,7 +247,6 @@ Written and tested without a real Podman host or Avorion server. Check these on 
 the full list is in `QUESTIONS.md`, the plan in `PLAN.md`:
 
 - the `AvorionServer` flags (`--datapath`, `--galaxy-name`, `--port`),
-- the `server.ini` key names the editor knows,
 - the replies of `/kick`, `/ban` and `/unban`,
 - whether the pre-seeded RCON password survives the first start,
 - the log line that means "server is ready",
