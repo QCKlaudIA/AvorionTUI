@@ -244,6 +244,6 @@ def test_empty_seed_is_drawn_at_random(settings):
     for name in ("r1", "r2", "r3"):
         path = galaxy.create_galaxy(settings, name)
         seed = server_ini.get(server_ini.load(path / "server.ini"), "seed", "Game")
-        assert seed and seed != "0" and len(seed) == 10
+        assert seed.isdigit() and 1 <= int(seed) < 10**9
         seeds.add(seed)
     assert len(seeds) == 3

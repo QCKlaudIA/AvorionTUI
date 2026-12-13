@@ -15,7 +15,6 @@ import os
 import re
 import secrets
 import shutil
-import string
 import subprocess
 import tarfile
 import tempfile
@@ -103,7 +102,7 @@ def _account(uid: int | None, gid: int | None, settings: Settings) -> tuple[int,
 
 
 def _random_seed() -> str:
-    return "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(10))
+    return str(secrets.randbelow(10**9 - 1) + 1)          # a number from 1 to 999999999
 
 
 def create_galaxy(settings: Settings, name: str, seed: str = "", difficulty: int = 0,
