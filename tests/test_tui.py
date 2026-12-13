@@ -279,3 +279,57 @@ def test_quit_waits_for_running_operation_only(settings, user, env, monkeypatch)
         await pilot.pause(0.2)
         assert exits                                              # nothing running: immediate
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_kick_and_ban_pick_from_online_players_with_confirm(settings, user, env, monkeypatch):
+    from avoriontui.tui.widgets.dialogs import ConfirmDialog, PlayerPickerDialog
+    _patch(monkeypatch, players=("jay", "[bold]bob"))
+    sent = []
+    monkeypatch.setattr(ops, "kick", lambda s, u, name: sent.append(("kick", name)) or ["ok"])
+    monkeypatch.setattr(ops, "ban", lambda s, u, name: sent.append(("ban", name)) or ["ok"])
+
+    async def body(app, pilot):
+        await pilot.pause(0.5)
+        await app.workers.wait_for_complete()
+        await pilot.pause(0.3)
+        app.screen.query_one("#kick").press()
+        await pilot.pause()
+        assert isinstance(app.screen, PlayerPickerDialog)
+        options = app.screen.query_one("#players")
+        assert options.option_count == 2
+        await pilot.press("down", "enter")                       # second player (name with brackets)
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmDialog)
+        app.screen.query_one("#no").press()                      # cancel: nothing sent
+        await pilot.pause()
+        assert not sent
+        app.screen.query_one("#ban").press()
+        await pilot.pause()
+        await pilot.press("enter")                               # first player
+        await pilot.pause()
+        app.screen.query_one("#yes").press()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        assert sent == [("ban", "jay")]
+        app.screen.query_one("#kick").press()
+        await pilot.pause()
+        await pilot.press("down", "enter")
+        await pilot.pause()
+        app.screen.query_one("#yes").press()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        assert sent[-1] == ("kick", "[bold]bob")
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_kick_without_players_only_notifies(settings, user, env, monkeypatch):
+    _patch(monkeypatch, players=())
+
+    async def body(app, pilot):
+        await pilot.pause(0.5)
+        await app.workers.wait_for_complete()
+        app.screen.query_one("#kick").press()
+        await pilot.pause()
+        assert isinstance(app.screen, dashboard.DashboardScreen)
+        assert any("No players" in n.message for n in app._notifications)
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)

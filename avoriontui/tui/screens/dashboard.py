@@ -16,7 +16,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Static
 
 from ... import installer, ops, rcon, server_ini, service, system
-from ..widgets.dialogs import ConfirmDialog, InputDialog
+from ..widgets.dialogs import ConfirmDialog, InputDialog, PlayerPickerDialog
 
 log = logging.getLogger(__name__)
 
@@ -161,13 +161,26 @@ class DashboardScreen(Screen):
     def _player_action(self, action: str, verb: str) -> None:
         app = self.app
 
-        def got(name: str | None) -> None:
-            if name and name.strip():
-                app.run_operation(verb, getattr(ops, action), app.settings, app.user, name.strip(), quiet=True)
-        text = f"Player name to {action} (not case sensitive):"
-        if action != "unban" and self._names:
-            text += "\nOnline: " + ", ".join(self._names)
-        app.push_screen(InputDialog(text, validator=lambda v: None if v.strip() else "empty"), got)
+        def run(name: str) -> None:
+            app.run_operation(verb, getattr(ops, action), app.settings, app.user, name, quiet=True)
+
+        if action == "unban":                                  # banned players are offline: type the name
+            def typed(name: str | None) -> None:
+                if name and name.strip():
+                    run(name.strip())
+            app.push_screen(InputDialog("Player name to unban (not case sensitive):",
+                                        validator=lambda v: None if v.strip() else "empty"), typed)
+            return
+        names = list(self._names)
+        if not names:
+            self.notify("No players online.", severity="warning")
+            return
+
+        def picked(name: str | None) -> None:
+            if name:
+                app.push_screen(ConfirmDialog(f"{action.capitalize()} player [b]{escape(name)}[/b]?"),
+                                lambda ok: run(name) if ok else None)
+        app.push_screen(PlayerPickerDialog(f"Online players ({len(names)}): choose who to {action}", names), picked)
 
     @on(Button.Pressed, "#kick")
     def _kick(self) -> None:

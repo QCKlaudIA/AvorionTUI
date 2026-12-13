@@ -1,4 +1,4 @@
-"""Reusable dialogs: confirmation, text input, progress log."""
+"""Reusable dialogs: confirmation, text input, player picker, progress log."""
 
 import threading
 from collections.abc import Callable
@@ -7,7 +7,9 @@ from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Label, RichLog
+from rich.text import Text
+from textual.widgets import Button, Input, Label, OptionList, RichLog
+from textual.widgets.option_list import Option
 
 _DIALOG_CSS = """
 {cls} { align: center middle; }
@@ -89,6 +91,39 @@ class InputDialog(ModalScreen["str | None"]):
                 self.query_one("#error", Label).update(problem)
                 return
         self.dismiss(value)
+
+    @on(Button.Pressed, "#cancel")
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class PlayerPickerDialog(ModalScreen["str | None"]):
+    """Scrollable list of names (arrow keys / mouse, Enter or click picks one); Escape cancels."""
+
+    DEFAULT_CSS = _DIALOG_CSS.replace("{cls}", "PlayerPickerDialog") + """
+    PlayerPickerDialog OptionList { height: auto; max-height: 20; margin-top: 1; border: round $primary; }
+    """
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, prompt: str, names: list[str]):
+        super().__init__()
+        self._prompt = prompt
+        self._names = list(names)
+
+    def compose(self) -> ComposeResult:
+        with Vertical():
+            yield Label(self._prompt)
+            # Text objects: a player name with [brackets] must not be read as markup
+            yield OptionList(*[Option(Text(n), id=str(i)) for i, n in enumerate(self._names)], id="players")
+            with Horizontal():
+                yield Button("Cancel", id="cancel")
+
+    def on_mount(self) -> None:
+        self.query_one("#players", OptionList).focus()
+
+    @on(OptionList.OptionSelected)
+    def _picked(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(self._names[event.option_index])
 
     @on(Button.Pressed, "#cancel")
     def action_cancel(self) -> None:

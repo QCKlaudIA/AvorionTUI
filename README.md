@@ -127,8 +127,9 @@ at once: while one runs an operation the others see who is busy and wait.
 
 Service state, build, ports, server name and max players (read from `server.ini`), players
 online (from RCON), and the recent activity. Buttons: **Start**, **Stop**, **Restart**,
-**Say**, **Kick**, **Ban**, **Unban**, **Save now**, **Backup galaxy**. Kick, Ban and Unban take the
-player name (not case sensitive, no reason); they send `/kick`, `/ban` and `/unban` over RCON. Stop and Restart announce, save through RCON and stop
+**Say**, **Kick**, **Ban**, **Unban**, **Save now**, **Backup galaxy**. **Kick** and **Ban** open a scrollable list of the players who are online; pick one and confirm.
+**Unban** asks for the name (banned players are offline). Names are not case sensitive; the buttons send
+`/kick`, `/ban` and `/unban` over RCON. Stop and Restart announce, save through RCON and stop
 cleanly; if that takes more than 90 seconds systemd stops the container. The activity box lists
 crashes and restarts from the journal with the reason, from all users.
 
