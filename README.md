@@ -128,7 +128,9 @@ at once: while one runs an operation the others see who is busy and wait.
 Service state, build, ports, server name and max players (read from `server.ini`), players
 online (from RCON), and the recent activity. Buttons: **Start**, **Stop**, **Restart**,
 **Say**, **Kick**, **Ban**, **Unban**, **Save now**, **Backup galaxy**. **Kick** and **Ban** open a scrollable list of the players who are online; pick one and confirm.
-**Unban** lists the blacklist (name, with the Steam id as fallback); pick one and confirm. The game keeps
+**Unban** lists the blacklist (name, with the Steam id as fallback); pick one and confirm. With the server
+stopped it removes the entry from `blacklist.txt` directly; while it runs it uses RCON (the Steam id
+first, then the name). The game keeps
 bans in memory and writes `blacklist.txt` (`<id> <name>` per line) when it stops, so a ban made just now
 appears in the list after a stop. Names are not case sensitive; the buttons send
 `/kick`, `/ban` and `/unban` over RCON. Stop and Restart announce, save through RCON and stop

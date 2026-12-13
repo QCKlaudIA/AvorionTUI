@@ -212,9 +212,31 @@ def ban(settings: Settings, name: str) -> str:
     return _player_command(settings, "ban", name)
 
 
-def unban(settings: Settings, name_or_id: str) -> str:
-    """By name (/unban). A Steam64 id (a list entry without a name) goes through the blacklist
-    command as the whitelist's `-r --id` does (VERIFY, QUESTIONS.md)."""
-    if _STEAM_ID_RE.match(name_or_id.strip()):
-        return send(settings, f"/blacklist -r --id {name_or_id.strip()}")
-    return _player_command(settings, "unban", name_or_id)
+_FAILED_RE = re.compile(r"not online|not found|no such|unknown|could not find|doesn't exist|invalid|usage|error",
+                        re.IGNORECASE)
+
+
+def looks_failed(reply: str) -> bool:
+    """True if a kick/ban/unban reply reads like a failure (wording seen so far: 'player X is not online')."""
+    return bool(_FAILED_RE.search(reply))
+
+
+def unban(settings: Settings, name: str = "", steam_id: str = "") -> str:
+    """Remove a ban in the running server. An offline player is not found by name, so the Steam64 id
+    (from blacklist.txt) goes first, then the name; the first reply that does not read like a failure
+    wins. VERIFY which form the game accepts (QUESTIONS.md)."""
+    name, steam_id = " ".join(name.split()), steam_id.strip()
+    commands = []
+    if steam_id:
+        commands.append(f"/blacklist -r --id {steam_id}")
+    if name:
+        commands.append(f"/unban {name}")
+    if not commands:
+        raise ValueError("empty player name")
+    replies = []
+    for command in commands:
+        reply = send(settings, command)
+        if not looks_failed(reply):
+            return reply
+        replies.append(" ".join(reply.split()))
+    raise RconError("; ".join(r for r in replies if r) or "unban failed")

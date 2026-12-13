@@ -7,7 +7,6 @@ written to the audit log. Raises system.OperationLocked when another session is 
 
 import dataclasses
 import logging
-import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -87,20 +86,17 @@ def save_now(settings: Settings, user: InvokingUser) -> None:
         system.audit(user.name, "save", settings.active_galaxy)
 
 
-_PLAYER_FAILED = re.compile(r"not online|not found|no such|unknown player|could not find|doesn't exist", re.IGNORECASE)
-
-
 def _player_action(settings: Settings, user: InvokingUser, action: str, name: str) -> list[str]:
-    """kick / ban / unban through RCON; returns the server's reply (VERIFY the wording) for the user."""
-    func = {"kick": rcon.kick, "ban": rcon.ban, "unban": rcon.unban}[action]
+    """kick / ban through RCON; returns the server's reply (VERIFY the wording) for the user."""
+    func = {"kick": rcon.kick, "ban": rcon.ban}[action]
     with system.operation_lock(user.name, action):
         _need_running(settings, f"{action} a player")
         reply = " ".join(func(settings, name).split())
         system.audit(user.name, action, " ".join(name.split()))
-        if _PLAYER_FAILED.search(reply):                 # e.g. "player test is not online" (seen on a real server)
+        if rcon.looks_failed(reply):                      # e.g. "player test is not online" (seen on a real server)
             raise system.CommandError(reply[:200])
         lines = [reply[:200]] if reply else [f"{action}: sent for {name}"]
-        if action in ("ban", "unban"):
+        if action == "ban":
             lines.append("Kept in memory; blacklist.txt is written when the server stops.")
         return lines
 
@@ -113,8 +109,29 @@ def ban(settings: Settings, user: InvokingUser, name: str) -> list[str]:
     return _player_action(settings, user, "ban", name)
 
 
-def unban(settings: Settings, user: InvokingUser, name: str) -> list[str]:
-    return _player_action(settings, user, "unban", name)
+def unban(settings: Settings, user: InvokingUser, name_or_id: str) -> list[str]:
+    """Take a player off the blacklist (by name or Steam64 id as listed in blacklist.txt).
+
+    Server stopped: the entry is removed from blacklist.txt directly.
+    Server running: RCON, because the game holds the list in memory and writes the file on stop."""
+    wanted = " ".join(name_or_id.split())
+    if not wanted:
+        raise ValueError("empty player name")
+    with system.operation_lock(user.name, "unban"):
+        _fresh(settings)
+        entries = admins_mod.list_entries(settings, "blacklist")
+        match = next((e for e in entries if wanted == e.steam_id or wanted.lower() == e.name.lower()), None)
+        if not service.is_active(settings):
+            if match is None:
+                raise system.CommandError(f"{wanted} is not in blacklist.txt")
+            admins_mod.set_players(settings, "blacklist", [e.steam_id for e in entries if e is not match])
+            system.audit(user.name, "unban", f"{match.label} (file)")
+            return [f"Removed {match.label} from blacklist.txt."]
+        reply = " ".join(rcon.unban(settings, match.name if match else wanted,
+                                    match.steam_id if match else "").split())
+        system.audit(user.name, "unban", wanted)
+        return [reply[:200] or f"unban sent for {wanted}",
+                "Kept in memory; blacklist.txt is written when the server stops."]
 
 
 # --- galaxies ---------------------------------------------------------------------------

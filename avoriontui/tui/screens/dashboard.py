@@ -174,13 +174,16 @@ class DashboardScreen(Screen):
                             "so bans made since the last stop are not listed yet.", severity="warning", timeout=10)
                 return
 
-            def unban_picked(value: str | None) -> None:
-                if value:
-                    app.push_screen(ConfirmDialog(f"Unban [b]{escape(value)}[/b]?"),
-                                    lambda ok: run(value) if ok else None)
-            labels = [f"{e.name}  ({e.steam_id})" if e.name else e.steam_id for e in entries]
-            app.push_screen(PlayerPickerDialog(f"Blacklist ({len(entries)}): choose who to unban", labels,
-                                               [e.name or e.steam_id for e in entries]), unban_picked)
+            labels = {e.steam_id: e.label for e in entries}
+
+            def unban_picked(steam_id: str | None) -> None:
+                if steam_id:
+                    app.push_screen(ConfirmDialog(f"Unban [b]{escape(labels[steam_id])}[/b]?"),
+                                    lambda ok: run(steam_id) if ok else None)
+            app.push_screen(PlayerPickerDialog(
+                f"Blacklist ({len(entries)}): choose who to unban",
+                [f"{e.name}  ({e.steam_id})" if e.name else e.steam_id for e in entries],
+                [e.steam_id for e in entries]), unban_picked)
             return
         names = list(self._names)
         if not names:

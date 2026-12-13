@@ -140,9 +140,20 @@ def test_unparsed_reply_is_logged_once(settings, caplog, monkeypatch):
     assert caplog.text.count("without player names") == 1 and "Something else" in caplog.text
 
 
-def test_unban_by_name_or_steam_id(settings, monkeypatch):
-    sent = []
-    monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or "ok")
-    rcon.unban(settings, " Some  Pilot ")
-    rcon.unban(settings, "76561198000000001")
-    assert sent == ["/unban Some Pilot", "/blacklist -r --id 76561198000000001"]
+def test_unban_tries_id_then_name_and_reports_failures(settings, monkeypatch):
+    sent, replies = [], iter(["player not found", "Removed Some Pilot from blacklist"])
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or next(replies))
+    assert "Removed" in rcon.unban(settings, " Some  Pilot ", "76561198000000001")
+    assert sent == ["/blacklist -r --id 76561198000000001", "/unban Some Pilot"]
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: "Usage: /blacklist ...")
+    with pytest.raises(RconError, match="Usage"):
+        rcon.unban(settings, "x", "76561198000000001")
+    with pytest.raises(ValueError):
+        rcon.unban(settings)
+
+
+def test_looks_failed():
+    for text in ("player test is not online", "Player x not found", "Unknown command", "Usage: /ban name"):
+        assert rcon.looks_failed(text)
+    for text in ("Added Jay to blacklist", "", "Removed Jay from the blacklist"):
+        assert not rcon.looks_failed(text)

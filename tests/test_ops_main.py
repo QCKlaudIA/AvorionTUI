@@ -102,13 +102,13 @@ def test_start_moves_misplaced_rcon_password(settings, user, monkeypatch):
     assert server_ini.rcon_state(ini) == "set" and "rcon-before=misplaced" in config.LOG_FILE.read_text()
 
 
-def test_kick_ban_unban(settings, user, monkeypatch, capsys):
+def test_kick_ban_unban_running(settings, user, monkeypatch, capsys):
     sent = []
     monkeypatch.setattr(service, "is_active", lambda s: True)
     monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or "Player banned.\n")
-    assert ops.kick(settings, user, "  Some  Pilot ") == ["Player banned."]
-    ops.ban(settings, user, "Bad")
-    ops.unban(settings, user, "Bad")
+    assert ops.kick(settings, user, "  Some  Pilot ")[0] == "Player banned."
+    assert "blacklist.txt is written" in ops.ban(settings, user, "Bad")[-1]
+    ops.unban(settings, user, "Bad")                                  # not in blacklist.txt: by name only
     assert sent == ["/kick Some Pilot", "/ban Bad", "/unban Bad"]
     log = config.LOG_FILE.read_text()
     assert "kick Some Pilot" in log and "ban Bad" in log and "unban Bad" in log
@@ -116,9 +116,34 @@ def test_kick_ban_unban(settings, user, monkeypatch, capsys):
     assert ops.kick(settings, user, "x") == ["kick: sent for x"]
     with pytest.raises(ValueError):
         ops.kick(settings, user, "   ")
+    with pytest.raises(ValueError):
+        ops.unban(settings, user, "  ")
     monkeypatch.setattr(service, "is_active", lambda s: False)
     with pytest.raises(system.CommandError):
         ops.ban(settings, user, "x")
+
+
+def test_unban_with_stopped_server_edits_the_file(settings, user, monkeypatch):
+    monkeypatch.setattr(service, "is_active", lambda s: False)
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: pytest.fail("no RCON with a stopped server"))
+    path = settings.galaxy_dir / "blacklist.txt"
+    path.write_text("76561198000000001 Some Pilot\n76561198000000002 Other\n")
+    assert ops.unban(settings, user, "some pilot") == ["Removed Some Pilot from blacklist.txt."]     # by name, any case
+    assert path.read_text() == "76561198000000002 Other\n"
+    assert ops.unban(settings, user, "76561198000000002")[0].startswith("Removed")                   # by id
+    assert path.read_text() == ""
+    with pytest.raises(system.CommandError, match="not in blacklist"):
+        ops.unban(settings, user, "Nobody")
+    assert "unban Some Pilot (file)" in config.LOG_FILE.read_text()
+
+
+def test_unban_running_uses_the_id_from_the_file(settings, user, monkeypatch):
+    monkeypatch.setattr(service, "is_active", lambda s: True)
+    sent = []
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or "Removed from blacklist")
+    (settings.galaxy_dir / "blacklist.txt").write_text("76561198000000001 Some Pilot\n")
+    ops.unban(settings, user, "76561198000000001")
+    assert sent == ["/blacklist -r --id 76561198000000001"]
 
 
 def test_cli_player_commands(settings, user, monkeypatch, capsys):
