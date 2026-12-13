@@ -25,6 +25,16 @@ def _name_check(value: str) -> str | None:
     return None if config.is_valid_galaxy_name(value) else "letters, digits, _ and - only (max 64)"
 
 
+def _difficulty_check(value: str) -> str | None:
+    if not value:
+        return None
+    try:
+        level = int(value)
+    except ValueError:
+        return "a whole number from -3 to 3"
+    return None if -3 <= level <= 3 else "a whole number from -3 to 3"
+
+
 class GalaxiesScreen(Screen):
     DEFAULT_CSS = """
     GalaxiesScreen #hint { height: auto; padding: 0 1; }
@@ -106,9 +116,14 @@ class GalaxiesScreen(Screen):
                 return
 
             def seeded(seed: str | None) -> None:
-                if seed is not None:
-                    app.run_operation("New galaxy", ops.new_galaxy, app.settings, app.user, name, seed.strip(), 0,
-                                      quiet=True)
+                if seed is None:
+                    return
+
+                def levelled(level: str | None) -> None:
+                    if level is not None:
+                        app.run_operation("New galaxy", ops.new_galaxy, app.settings, app.user, name,
+                                          seed.strip(), int(level or 0), quiet=True)
+                app.push_screen(InputDialog("Difficulty (-3 to 3, empty = 0):", validator=_difficulty_check), levelled)
             app.push_screen(InputDialog("Seed (empty = random):",
                                         validator=lambda v: None if len(v) <= 64 else "at most 64 characters"), seeded)
 

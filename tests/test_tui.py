@@ -367,3 +367,32 @@ def test_unban_with_empty_blacklist_explains(settings, user, env, monkeypatch):
         assert isinstance(app.screen, dashboard.DashboardScreen)
         assert any("blacklist is empty" in n.message for n in app._notifications)
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_new_galaxy_asks_name_seed_and_difficulty(settings, user, env, monkeypatch):
+    from avoriontui.tui.widgets.dialogs import InputDialog
+    _patch(monkeypatch)
+    seen = []
+    monkeypatch.setattr(ops, "new_galaxy", lambda s, u, n, seed, level: seen.append((n, seed, level)) or iter(()))
+
+    async def body(app, pilot):
+        await pilot.press("g")
+        await pilot.pause(0.3)
+        app.screen.query_one("#new").press()
+        for answer in ("seedtest", "12345"):
+            await pilot.pause()
+            assert isinstance(app.screen, InputDialog)
+            app.screen.query_one("#value").value = answer
+            app.screen.query_one("#ok").press()
+        await pilot.pause()
+        assert isinstance(app.screen, InputDialog) and "Difficulty" in str(app.screen.query_one("Label").render())
+        app.screen.query_one("#value").value = "9"                      # out of range: the dialog stays open
+        app.screen.query_one("#ok").press()
+        await pilot.pause()
+        assert isinstance(app.screen, InputDialog)
+        app.screen.query_one("#value").value = "-2"
+        app.screen.query_one("#ok").press()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        assert seen == [("seedtest", "12345", -2)]
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)
