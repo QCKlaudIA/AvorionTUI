@@ -160,6 +160,8 @@ admins, lists, mods) needs the server stopped first.
   of the day, difficulty, seed, collision damage, player-to-player damage, same start sector, listed,
   save interval, the game's own hourly backups, pausable). `server.ini` is the single source;
   comments and all other keys are kept, and only keys the server has already written are edited.
+  **Advanced: all keys** shows and edits every key of the file (Section column included); values are
+  checked as text, number or true/false by their current value. The ports and `Version` stay locked.
   Secrets are hidden. The game keeps its own hourly backups in `/opt/avorion/home/.avorion/backups`
   unless you set `backups=false`.
 - **Container**: game and RCON port, backups to keep, images to keep, backup format

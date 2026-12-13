@@ -125,6 +125,13 @@ def test_navigation_galaxies_server_settings(settings, user, env, monkeypatch):
         shown = [str(ini.get_row_at(i)[1]) for i in range(ini.row_count)]
         assert "secretpw" not in " ".join(shown) and "(hidden)" in shown and "My Galaxy" in shown
         assert "Unknown" not in [str(ini.get_row_at(i)[0]) for i in range(ini.row_count)]
+        app.screen.query_one("#toggle-advanced").press()                 # advanced: every key, still no secrets
+        await pilot.pause()
+        keys = [str(ini.get_row_at(i)[0]) for i in range(ini.row_count)]
+        assert "Unknown" in keys and "secretpw" not in " ".join(str(ini.get_row_at(i)[1]) for i in range(ini.row_count))
+        app.screen.query_one("#toggle-advanced").press()
+        await pilot.pause()
+        assert "Unknown" not in [str(ini.get_row_at(i)[0]) for i in range(ini.row_count)]
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
 
 

@@ -160,3 +160,37 @@ def test_apply_real_keys_and_choices():
                                                      "playerToPlayerDamage": "no", "backups": "false", "maxPlayers": "20"}))
     assert "accessListMode=Whitelist" in out and "Difficulty=-2.5" in out
     assert "PlayerToPlayerDamage=false" in out and "backups=false" in out and "maxPlayers=20" in out
+
+
+ADV_INI = """[Game]
+Seed=0
+Barrier=true
+MapFactions=350
+DamageMultiplier=0.600000024
+startUpScript=data/scripts/server/server.lua
+[Networking]
+port=27000
+rconPort=27015
+rconPassword=pw
+[Meta]
+Version=2.5.13
+"""
+
+
+def test_advanced_edits_any_key_by_its_current_type():
+    lines = server_ini.parse(ADV_INI)
+    out = server_ini.render(server_ini.apply(lines, {"barrier": "FALSE", "MapFactions": "400", "damagemultiplier": "0.5",
+                                                     "startUpScript": "data/x.lua"}, advanced=True))
+    assert "Barrier=false" in out and "MapFactions=400" in out and "DamageMultiplier=0.5" in out
+    assert "startUpScript=data/x.lua" in out and "Seed=0" in out
+    for bad in ({"Barrier": "maybe"}, {"MapFactions": "many"}, {"DamageMultiplier": "x"}, {"Nope": "1"}, {"Seed": "a\nb"}):
+        with pytest.raises(ValueError):
+            server_ini.apply(lines, bad, advanced=True)
+    for locked in ("port", "rconPort", "Version"):
+        with pytest.raises(ValueError, match=locked):
+            server_ini.apply(lines, {locked: "1"}, advanced=True)
+
+
+def test_other_keys_still_refused_without_advanced():
+    with pytest.raises(ValueError, match="not an editable"):
+        server_ini.apply(server_ini.parse(ADV_INI), {"Barrier": "false"})

@@ -128,3 +128,13 @@ def test_cli_player_commands(settings, user, monkeypatch, capsys):
     args = cli._build_parser().parse_args(["kick", "Some", "Pilot"])
     cli.COMMANDS["kick"](settings, user, args)
     assert sent == ["/kick Some Pilot"] and "ok" in capsys.readouterr().out
+
+
+def test_save_server_ini_advanced(settings, user, monkeypatch):
+    monkeypatch.setattr(service, "is_active", lambda s: False)
+    ini = settings.galaxy_dir / "server.ini"
+    ini.write_text("[Game]\nBarrier=true\n")
+    with pytest.raises(ValueError):
+        ops.save_server_ini(settings, user, {"Barrier": "false"})                 # not a common key
+    ops.save_server_ini(settings, user, {"Barrier": "false"}, advanced=True)
+    assert "Barrier=false" in ini.read_text() and "server-ini" in config.LOG_FILE.read_text()

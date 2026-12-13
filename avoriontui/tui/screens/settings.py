@@ -35,6 +35,7 @@ class SettingsScreen(Screen):
     SettingsScreen .row { height: auto; }
     """
     BINDINGS = [("r", "refresh", "Refresh")]
+    _advanced = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -45,6 +46,7 @@ class SettingsScreen(Screen):
                     yield DataTable(id="ini", cursor_type="row", zebra_stripes=True)
                     with Horizontal(classes="row"):
                         yield Button("Edit value", id="edit-ini", variant="primary")
+                        yield Button("Advanced: all keys", id="toggle-advanced")
             with TabPane("Container", id="tab-container"):
                 with VerticalScroll():
                     yield Label("Backup format (tar.gz or tar.zst; zst needs the zstd program)")
@@ -77,7 +79,7 @@ class SettingsScreen(Screen):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#ini", DataTable).add_columns("Key", "Value")
+        self.query_one("#ini", DataTable).add_columns("Key", "Value", "Section")
         self.refresh_data()
 
     def action_refresh(self) -> None:
@@ -139,13 +141,23 @@ class SettingsScreen(Screen):
         for line in lines:
             if line.key is None:
                 continue
-            secret = line.key.lower() in {k.lower() for k in server_ini.SECRET_KEYS}
-            if line.key.lower() in server_ini.EDITABLE or secret:
-                table.add_row(line.key, "(hidden)" if secret else (line.value or ""), key=line.key)
+            low = line.key.lower()
+            secret = low in {k.lower() for k in server_ini.SECRET_KEYS}
+            if self._advanced:
+                editable = low not in server_ini.LOCKED
+            else:
+                editable = low in server_ini.EDITABLE or secret
+            if editable:
+                value = "(hidden)" if secret else (line.value or "")
+                if len(value) > 70:
+                    value = value[:67] + "..."
+                table.add_row(line.key, value, line.section, key=line.key)
                 shown += 1
+        mode = "all keys (advanced)" if self._advanced else "common keys"
         self.query_one("#ini-hint", Static).update(
-            f"{escape(str(path))}: {shown} editable value(s). Editing needs the server stopped; "
-            "changes apply at the next start.")
+            f"{escape(str(path))}: {shown} editable value(s), {mode}. Editing needs the server stopped; "
+            "changes apply at the next start." + ("" if self._advanced else " Use Advanced for every key."))
+        self.query_one("#toggle-advanced", Button).label = "Common keys only" if self._advanced else "Advanced: all keys"
 
     # --- server tab ----------------------------------------------------------------------------
     @on(Button.Pressed, "#edit-ini")
@@ -154,20 +166,34 @@ class SettingsScreen(Screen):
         if table.row_count == 0:
             self.notify("Nothing to edit.", severity="warning")
             return
-        key, value = (str(x) for x in table.get_row_at(table.cursor_row))
+        key = str(table.get_row_at(table.cursor_row)[0])
+        advanced = self._advanced
+        path = self.app.settings.galaxy_dir / "server.ini"
+        try:
+            lines = server_ini.load(path)
+        except OSError:
+            self.notify(f"Cannot read {path}", severity="error")
+            return
+        value = server_ini.get(lines, key) or ""          # the full value (the table shortens long ones)
         secret = key.lower() in {k.lower() for k in server_ini.SECRET_KEYS}
         app = self.app
 
         def got(new: str | None) -> None:
             if new is None or (secret and new == "") or (not secret and new == value):
                 return
-            app.run_operation(f"Change {key}", ops.save_server_ini, app.settings, app.user, {key: new}, quiet=True)
+            app.run_operation(f"Change {key}", ops.save_server_ini, app.settings, app.user, {key: new}, advanced,
+                              quiet=True)
             self.set_timer(2, self._load_ini)
 
         app.push_screen(InputDialog(f"{key}\nNew value" + (" (empty = keep):" if secret else ":"),
                                     default="" if secret else value, password=secret,
-                                    validator=lambda v: (server_ini.validate({key: v}) or [None])[0] if v or not secret else None),
+                                    validator=lambda v: (server_ini.validate({key: v}, lines, advanced) or [None])[0] if v or not secret else None),
                         got)
+
+    @on(Button.Pressed, "#toggle-advanced")
+    def _toggle_advanced(self) -> None:
+        self._advanced = not self._advanced
+        self._load_ini()
 
     # --- container tab -----------------------------------------------------------------------------
     @on(Button.Pressed, "#save-container")

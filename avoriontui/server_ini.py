@@ -105,21 +105,51 @@ def get(lines: list[IniLine], key: str, section: str | None = None) -> str | Non
     return None
 
 
-def validate(changes: dict[str, str]) -> list[str]:
-    """Problems with the requested values (empty = fine)."""
+# Keys the advanced view must not change: the tool owns them (Settings, tab Container) or the
+# game overwrites them.
+LOCKED: dict[str, str] = {
+    "port": "the game port is a tool setting (Settings, tab Container)",
+    "rcon" "port": "the RCON port is a tool setting (Settings, tab Container)",
+    "version": "the game overwrites it on every start",
+}
+_NUMBER_RE = re.compile(r"-?\d{1,15}(\.\d{1,15})?")
+
+
+def _kind_of(key: str, lines: list[IniLine] | None, advanced: bool) -> type | None:
+    """The value type for `key`: from EDITABLE, else (advanced view) inferred from the current value."""
+    kind = EDITABLE.get(key.lower())
+    if kind is not None or not advanced:
+        return kind
+    current = get(lines, key) if lines is not None else None
+    if current is None:
+        return str
+    current = current.strip()
+    if current.lower() in ("true", "false"):
+        return bool
+    if _NUMBER_RE.fullmatch(current):
+        return float if "." in current else int
+    return str
+
+
+def validate(changes: dict[str, str], lines: list[IniLine] | None = None, advanced: bool = False) -> list[str]:
+    """Problems with the requested values (empty = fine). `advanced` also allows any other
+    key of the file, checked as text / number / true-false by its current value."""
     problems: list[str] = []
     for key, value in changes.items():
-        kind = EDITABLE.get(key.lower())
-        if kind is None and key.lower() != RCON_KEY.lower():
+        low = key.lower()
+        if advanced and low in LOCKED:
+            problems.append(f"{key}: {LOCKED[low]}")
+            continue
+        kind = _kind_of(key, lines, advanced)
+        if kind is None and low != RCON_KEY.lower():
             problems.append(f"{key}: not an editable setting")
             continue
         if not isinstance(value, str) or _VALUE_BAD.search(value):
             problems.append(f"{key}: must be one line of text")
             continue
-        low = key.lower()
-        if kind is int and not re.fullmatch(r"-?\d{1,9}", value):
+        if kind is int and not re.fullmatch(r"-?\d{1,15}", value):
             problems.append(f"{key}: must be a whole number")
-        elif kind is float and not re.fullmatch(r"-?\d{1,9}(\.\d{1,9})?", value):
+        elif kind is float and not _NUMBER_RE.fullmatch(value):
             problems.append(f"{key}: must be a number")
         elif kind in (int, float) and low in RANGES and not RANGES[low][0] <= float(value) <= RANGES[low][1]:
             lo, hi = RANGES[low]
@@ -131,14 +161,15 @@ def validate(changes: dict[str, str]) -> list[str]:
     return problems
 
 
-def apply(lines: list[IniLine], changes: dict[str, str]) -> list[IniLine]:
+def apply(lines: list[IniLine], changes: dict[str, str], advanced: bool = False) -> list[IniLine]:
     """Return new lines with the values changed. Keys missing from the file raise ValueError."""
-    problems = validate(changes)
+    problems = validate(changes, lines, advanced)
     if problems:
         raise ValueError("; ".join(problems))
     out = list(lines)
     for key, value in changes.items():
-        if EDITABLE.get(key.lower()) is bool:
+        kind = _kind_of(key, lines, advanced)
+        if kind is bool:
             value = _BOOLS[value.lower()]
         elif key.lower() in CHOICES:
             value = next(c for c in CHOICES[key.lower()] if c.lower() == value.lower())

@@ -234,13 +234,14 @@ def update_tool_settings(settings: Settings, user: InvokingUser, changes: dict[s
         return notes
 
 
-def save_server_ini(settings: Settings, user: InvokingUser, changes: dict[str, str]) -> list[str]:
+def save_server_ini(settings: Settings, user: InvokingUser, changes: dict[str, str],
+                    advanced: bool = False) -> list[str]:
     with system.operation_lock(user.name, "server.ini"):
         _fresh(settings)
         _need_stopped_galaxy(settings, settings.active_galaxy, "edit server.ini of")
         acct = _account(settings)
         path = settings.galaxy_dir / "server.ini"
-        server_ini.save(path, server_ini.apply(server_ini.load(path), changes), acct.uid, acct.gid)
+        server_ini.save(path, server_ini.apply(server_ini.load(path), changes, advanced), acct.uid, acct.gid)
         system.audit(user.name, "server-ini", ",".join(sorted(k if k not in server_ini.SECRET_KEYS else f"{k}(secret)"
                                                               for k in changes)))
         return ["Saved. The changes apply at the next start."]
