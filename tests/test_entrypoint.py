@@ -77,3 +77,12 @@ def test_missing_ini_still_starts(tmp_path):
 def test_ini_without_password_is_left_alone(tmp_path):
     ini = _ini(tmp_path, "name=X\n")
     assert run_entrypoint(tmp_path).returncode == 0 and ini.read_text() == "name=X\n"
+
+
+def test_unwritable_home_falls_back_to_tmp(tmp_path):
+    fake = tmp_path / "homefake"
+    fake.write_text('#!/bin/sh\necho "$HOME"\n')
+    fake.chmod(0o755)
+    for home, want in (("/", "/tmp"), ("/nonexistent-home", "/tmp"), (str(tmp_path), str(tmp_path))):
+        res = run_entrypoint(tmp_path, SERVER_CMD=str(fake), HOME=home)
+        assert res.returncode == 0 and res.stdout.strip() == want, (home, res.stdout, res.stderr)

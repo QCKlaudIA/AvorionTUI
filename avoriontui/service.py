@@ -107,8 +107,9 @@ def render_quadlet(settings: Settings, puid: int, pgid: int) -> str:
         f"User={puid}:{pgid}",
         # :Z relabels for SELinux hosts (Fedora/RHEL), harmless elsewhere
         f"Volume={settings.galaxies_dir}:{config.CONTAINER_DATA_MOUNT}/galaxies:Z",   # backups stay out of reach
+        f"Volume={settings.home_dir}:{config.CONTAINER_DATA_MOUNT}/home:Z",
         # name, max players, password ... live in the galaxy's server.ini only (one place for them)
-        _env_line(("GALAXY", settings.active_galaxy), ("PORT", str(settings.port)),
+        _env_line(("HOME", f"{config.CONTAINER_DATA_MOUNT}/home"), ("GALAXY", settings.active_galaxy), ("PORT", str(settings.port)),
                   ("RCON_PORT", str(settings.rcon_port))),
         f"PublishPort={settings.port}:{settings.port}/tcp",
         f"PublishPort={settings.port}:{settings.port}/udp",
@@ -155,6 +156,9 @@ def daemon_reload() -> None:
 def install_unit(settings: Settings, puid: int, pgid: int) -> bool:
     """Write the quadlet and reload systemd. Returns True if the content changed."""
     text = render_quadlet(settings, puid, pgid)
+    settings.home_dir.mkdir(parents=True, exist_ok=True)
+    os.chown(settings.home_dir, puid, pgid)
+    os.chmod(settings.home_dir, 0o750)
     path = quadlet_path(settings)
     try:
         changed = path.read_text() != text

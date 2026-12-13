@@ -83,10 +83,39 @@ def test_rcon_state(tmp_path):
     assert server_ini.rcon_state(p) == "no-file"
     p.write_text("Name=x\n")
     assert server_ini.rcon_state(p) == "missing"
-    p.write_text("rconPassword=\n")
+    p.write_text("[Networking]\nrconPassword=\n")
     assert server_ini.rcon_state(p) == "empty"
-    p.write_text("rconPassword=abc\n")
+    p.write_text("[Networking]\nrconPassword=abc\n")
     assert server_ini.rcon_state(p) == "set"
+    p.write_text("rconPassword=abc\n")                       # outside [Networking] the server ignores it
+    assert server_ini.rcon_state(p) == "misplaced"
+
+
+def test_ensure_rcon_writes_into_networking_section(tmp_path):
+    p = tmp_path / "server.ini"
+    pw = server_ini.ensure_rcon(p, os.getuid(), os.getgid())
+    assert p.read_text() == f"[Networking]\nrconPassword={pw}\n"
+    p.write_text("[Game]\nseed=1\n\n[Networking]\nport=27000\n\n[Administration]\nname=x\n")
+    pw = server_ini.ensure_rcon(p, os.getuid(), os.getgid())
+    assert p.read_text() == f"[Game]\nseed=1\n\n[Networking]\nport=27000\nrconPassword={pw}\n\n[Administration]\nname=x\n"
+    p.write_text("[Game]\nseed=1\n")                         # no [Networking] yet: section is added
+    pw = server_ini.ensure_rcon(p, os.getuid(), os.getgid())
+    assert p.read_text() == f"[Game]\nseed=1\n\n[Networking]\nrconPassword={pw}\n"
+
+
+def test_ensure_rcon_moves_misplaced_key_keeping_password(tmp_path):
+    p = tmp_path / "server.ini"
+    p.write_text("rconPassword=keepme\n[Administration]\nname=x\n")
+    assert server_ini.ensure_rcon(p, os.getuid(), os.getgid()) == "keepme"
+    assert p.read_text() == "[Administration]\nname=x\n\n[Networking]\nrconPassword=keepme\n"
+    assert server_ini.rcon_state(p) == "set"
+
+
+def test_put_replaces_and_inserts(tmp_path):
+    lines = server_ini.parse("[Game]\nSeed = 1\n[Networking]\nport=1\n")
+    server_ini.put(lines, "game", "seed", "2")
+    server_ini.put(lines, "Game", "difficulty", "3")
+    assert server_ini.render(lines) == "[Game]\nSeed=2\ndifficulty=3\n[Networking]\nport=1\n"
 
 
 def test_ensure_rcon_logs(tmp_path, caplog):

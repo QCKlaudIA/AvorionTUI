@@ -38,6 +38,7 @@ EDITABLE: dict[str, type] = {
 }
 SECRET_KEYS = ("rconPassword", "password")   # never prefilled in the TUI
 RCON_KEY = "rconPassword"
+RCON_SECTION = "Networking"      # the server only reads rconPassword/rconPort inside [Networking]
 _BOOLS = {"true": "true", "false": "false", "1": "true", "0": "false", "yes": "true", "no": "false"}
 
 
@@ -164,36 +165,65 @@ def new_password() -> str:
 
 
 def rcon_state(path: Path) -> str:
-    """'set', 'empty' (key without value), 'missing' (key not in the file) or 'no-file'.
+    """'set', 'empty' (key without value), 'missing' (key not in the file), 'misplaced' (key
+    outside [Networking], where the server ignores it) or 'no-file'.
     Logged around starts to see whether the server keeps a pre-seeded RCON password."""
     path = Path(path)
     if not path.exists():
         return "no-file"
-    value = get(load(path), RCON_KEY)
-    return "missing" if value is None else "set" if value else "empty"
+    lines = load(path)
+    value = get(lines, RCON_KEY)
+    if value is None:
+        return "missing"
+    if not any(l.key and l.key.lower() == RCON_KEY.lower() and l.section.lower() == RCON_SECTION.lower()
+               for l in lines):
+        return "misplaced"
+    return "set" if value else "empty"
+
+
+def put(lines: list[IniLine], section: str, key: str, value: str) -> None:
+    """Set `key` inside `section` (in place): replace it there, else add it at the end of the
+    section, else add the section at the end of the file."""
+    for i, line in enumerate(lines):
+        if line.key and line.key.lower() == key.lower() and line.section.lower() == section.lower():
+            lines[i] = IniLine(line.section, line.key, value, f"{line.key}={value}")
+            return
+    head = next((i for i, l in enumerate(lines)
+                 if l.key is None and (m := _SECTION_RE.match(l.raw)) and m.group(1).strip().lower() == section.lower()),
+                None)
+    if head is None:
+        if lines and lines[-1].raw.strip():
+            lines.append(IniLine(lines[-1].section, None, None, ""))
+        lines.append(IniLine(section, None, None, f"[{section}]"))
+        lines.append(IniLine(section, key, value, f"{key}={value}"))
+        return
+    end = next((i for i in range(head + 1, len(lines)) if _SECTION_RE.match(lines[i].raw)), len(lines))
+    while end > head + 1 and not lines[end - 1].raw.strip():
+        end -= 1
+    lines.insert(end, IniLine(lines[head].section, key, value, f"{key}={value}"))
 
 
 def ensure_rcon(path: Path, uid: int, gid: int, regenerate: bool = False) -> str:
-    """Set a random rconPassword if it is empty (or `regenerate`); returns the password.
+    """Make sure [Networking] has a random rconPassword (kept if already there, unless
+    `regenerate`); a key found elsewhere is moved there, because the server ignores it
+    outside that section. Returns the password.
 
-    A missing server.ini is created with just that key: the server fills in the rest on
-    its first start (VERIFY that it accepts a pre-seeded file, QUESTIONS.md).
+    A missing server.ini is created with just that section: the server fills in the rest
+    on its first start (VERIFY that it accepts a pre-seeded file, QUESTIONS.md).
     """
     path = Path(path)
     lines = load(path) if path.exists() else []
+    rk, sec = RCON_KEY.lower(), RCON_SECTION.lower()
     current = get(lines, RCON_KEY)
-    if current and not regenerate:
+    in_place = any(l.key and l.key.lower() == rk and l.section.lower() == sec for l in lines)
+    if current and in_place and not regenerate:
         log.info("server.ini %s: rconPassword already set, kept", path)
         return current
-    password = new_password()
-    for i, line in enumerate(lines):
-        if line.key is not None and line.key.lower() == RCON_KEY.lower():
-            lines[i] = IniLine(line.section, line.key, password, f"{line.key}={password}")
-            break
-    else:
-        lines.append(IniLine(lines[-1].section if lines else "", RCON_KEY, password, f"{RCON_KEY}={password}"))
+    password = current if (current and not regenerate) else new_password()
+    lines = [l for l in lines if not (l.key and l.key.lower() == rk and l.section.lower() != sec)]
+    put(lines, RCON_SECTION, RCON_KEY, password)
     path.parent.mkdir(parents=True, exist_ok=True)
-    log.info("server.ini %s: writing a %s rconPassword (%s)", path,
-             "new" if regenerate else "pre-seeded", "file did not exist" if not lines else f"{len(lines)} lines kept")
+    log.info("server.ini %s: writing a %s rconPassword in [%s] (%d lines kept)", path,
+             "new" if regenerate else "moved" if current else "pre-seeded", RCON_SECTION, len(lines) - 1)
     save(path, lines, uid, gid)
     return password

@@ -57,5 +57,8 @@ start_server() {
 }
 
 validate_env
+# the container user has no passwd entry, so HOME would be / (not writable): the server stops with
+# "Could not find a suitable directory for saving files". The unit sets HOME to a mounted dir.
+[ -d "${HOME:-/}" ] && [ -w "${HOME:-/}" ] && [ "${HOME:-/}" != "/" ] || export HOME=/tmp
 mkdir -p "$GALAXIES"
 start_server

@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from avoriontui import __main__ as cli
+from avoriontui import server_ini, __main__ as cli
 from avoriontui import config, ops, rcon, service, system, users
 
 
@@ -85,8 +85,17 @@ def test_start_preseeds_missing_rcon_password_and_logs(settings, user, monkeypat
     import logging
     started = []
     monkeypatch.setattr(service, "start", lambda s: started.append(1))
-    (settings.galaxy_dir / "server.ini").write_text("Name=x\nrconPassword=\n")
+    (settings.galaxy_dir / "server.ini").write_text("[Networking]\nrconPassword=\n")
     with caplog.at_level(logging.INFO):
         ops.start_server(settings, user)
     assert started and rcon.read_password(settings.galaxy_dir)
     assert "rcon state before start: empty" in caplog.text and "rcon-before=empty" in config.LOG_FILE.read_text()
+
+
+def test_start_moves_misplaced_rcon_password(settings, user, monkeypatch):
+    monkeypatch.setattr(service, "start", lambda s: None)
+    ini = settings.galaxy_dir / "server.ini"
+    ini.write_text("rconPassword=oldpw\n")
+    ops.start_server(settings, user)
+    assert ini.read_text() == "[Networking]\nrconPassword=oldpw\n"
+    assert server_ini.rcon_state(ini) == "set" and "rcon-before=misplaced" in config.LOG_FILE.read_text()

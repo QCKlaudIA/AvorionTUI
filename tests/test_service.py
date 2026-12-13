@@ -10,7 +10,8 @@ def test_render_quadlet(settings):
     assert "User=991:991" in text and "Pull=never" in text
     assert f"Volume={settings.galaxies_dir}:/avorion/galaxies:Z" in text
     assert str(settings.backup_dir) not in text                      # backups are not visible to the game
-    assert 'Environment="GALAXY=avorion_galaxy" "PORT=27000" "RCON_PORT=27015"' in text
+    assert 'Environment="HOME=/avorion/home" "GALAXY=avorion_galaxy" "PORT=27000" "RCON_PORT=27015"' in text
+    assert f"Volume={settings.home_dir}:/avorion/home:Z" in text
     assert "SERVER_NAME" not in text and "ADMINS" not in text and "MAX_PLAYERS" not in text   # server.ini is the one source
     for port in ("27000:27000/tcp", "27000:27000/udp", "27003:27003/udp", "27020:27020/udp", "27021:27021/udp"):
         assert f"PublishPort={port}" in text

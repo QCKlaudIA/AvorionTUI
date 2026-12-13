@@ -48,7 +48,7 @@ def start_server(settings: Settings, user: InvokingUser) -> None:
         ini = settings.galaxy_dir / "server.ini"
         state = server_ini.rcon_state(ini)
         log.info("start: galaxy %s, server.ini rcon state before start: %s", settings.active_galaxy, state)
-        if state in ("empty", "missing") or (state == "no-file" and settings.galaxy_dir.is_dir()):
+        if state in ("empty", "missing", "misplaced") or (state == "no-file" and settings.galaxy_dir.is_dir()):
             acct = _account(settings)
             server_ini.ensure_rcon(ini, acct.uid, acct.gid)
             log.info("start: pre-seeded the RCON password (state was %s)", state)

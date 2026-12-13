@@ -78,6 +78,11 @@ class Settings:
         return self.galaxies_dir / self.active_galaxy
 
     @property
+    def home_dir(self) -> Path:
+        """HOME of the game process: it wants a writable home (the container user has no passwd entry)."""
+        return self.data_dir / "home"
+
+    @property
     def backup_dir(self) -> Path:
         return self.data_dir / "backups"
 

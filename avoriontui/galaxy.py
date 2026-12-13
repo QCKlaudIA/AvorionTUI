@@ -120,13 +120,10 @@ def create_galaxy(settings: Settings, name: str, seed: str = "", difficulty: int
         ini = path / _SERVER_INI
         server_ini.ensure_rcon(ini, uid, gid)
         lines = server_ini.load(ini)
-        extra = []
         if seed:
-            extra.append(("seed", seed))
+            server_ini.put(lines, "Game", "seed", seed)                   # VERIFY section/key names (QUESTIONS.md)
         if difficulty:
-            extra.append(("difficulty", str(difficulty)))      # VERIFY key names (QUESTIONS.md)
-        for key, value in extra:
-            lines.append(server_ini.IniLine(lines[-1].section, key, value, f"{key}={value}"))
+            server_ini.put(lines, "Game", "difficulty", str(difficulty))
         server_ini.save(ini, lines, uid, gid)
     except BaseException:
         shutil.rmtree(path, ignore_errors=True)

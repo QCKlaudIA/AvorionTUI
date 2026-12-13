@@ -174,7 +174,7 @@ custom Lua is never touched or run, you get "edit it by hand" instead. The old f
 
 ## RCON password
 
-The password is `rconPassword` in the galaxy's `server.ini`. The tool writes it before the
+The password is `rconPassword` in the `[Networking]` section of the galaxy's `server.ini` (the server ignores it anywhere else). The tool writes it before the
 first start and again on Start if it is empty or missing. It is never written to the audit log.
 It is random and never typed in by hand; to get a new one use Settings, tab **Access**, **New
 RCON password** (server stopped).
@@ -214,6 +214,7 @@ holds the lock, commands exit with code 75.
 |------|------|
 | `/opt/avorionTUI/` | the program |
 | `/opt/avorion/galaxies/` | galaxies (`server.ini`, `admin.xml`, `modconfig.lua`, ...) |
+| `/opt/avorion/home/` | HOME of the game process (Steam and runtime files) |
 | `/opt/avorion/backups/` | galaxy backups (root only) |
 | `/etc/avoriontui/config.json` | tool settings (root only) |
 | `/etc/containers/systemd/avorion.container` | the generated Quadlet unit |
