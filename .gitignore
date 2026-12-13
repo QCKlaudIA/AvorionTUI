@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .idea/
 .pytest_cache/
+QUESTIONS.md
+PLAN.md
