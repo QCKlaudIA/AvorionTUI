@@ -7,7 +7,7 @@
     avoriontui update [--if-no-players] [--rebuild]
     avoriontui backup [GALAXY]  back up a galaxy (default: the active one)
     avoriontui say MESSAGE      broadcast to the game chat
-    avoriontui kick|ban|unban NAME   exact player name
+    avoriontui kick|ban|unban NAME   player name
     avoriontui set-api-key      save the optional Steam Web API key (hidden prompt, paste works)
 
 Structure copied from SatisfactoryTUI/factorioTUI __main__.py (argparse, access check, logging
@@ -42,7 +42,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bk = sub.add_parser("backup", help="back up a galaxy (default: the active one)")
     bk.add_argument("galaxy", nargs="?", default=None, help="galaxy name")
     for action in ("kick", "ban", "unban"):
-        pa = sub.add_parser(action, help=f"{action} a player (exact name, case matters)")
+        pa = sub.add_parser(action, help=f"{action} a player (player name, not case sensitive)")
         pa.add_argument("name", nargs="+", help="player name")
     sy = sub.add_parser("say", help="broadcast a message to the game chat")
     sy.add_argument("message", nargs="+", help="the message")

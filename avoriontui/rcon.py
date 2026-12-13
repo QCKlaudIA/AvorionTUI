@@ -187,7 +187,7 @@ def say(settings: Settings, message: str) -> None:
 
 
 def _player_command(settings: Settings, command: str, name: str) -> str:
-    """kick / ban / unban take the exact player name as their only argument (no reason)."""
+    """kick / ban / unban take the player name (not case sensitive) as their only argument (no reason)."""
     name = " ".join(name.split())
     if not name:
         raise ValueError("empty player name")

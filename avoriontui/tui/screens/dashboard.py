@@ -164,7 +164,7 @@ class DashboardScreen(Screen):
         def got(name: str | None) -> None:
             if name and name.strip():
                 app.run_operation(verb, getattr(ops, action), app.settings, app.user, name.strip(), quiet=True)
-        text = f"Exact player name to {action} (case matters):"
+        text = f"Player name to {action} (not case sensitive):"
         if action != "unban" and self._names:
             text += "\nOnline: " + ", ".join(self._names)
         app.push_screen(InputDialog(text, validator=lambda v: None if v.strip() else "empty"), got)

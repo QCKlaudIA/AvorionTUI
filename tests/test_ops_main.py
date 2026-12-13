@@ -138,3 +138,11 @@ def test_save_server_ini_advanced(settings, user, monkeypatch):
         ops.save_server_ini(settings, user, {"Barrier": "false"})                 # not a common key
     ops.save_server_ini(settings, user, {"Barrier": "false"}, advanced=True)
     assert "Barrier=false" in ini.read_text() and "server-ini" in config.LOG_FILE.read_text()
+
+
+def test_player_action_failure_reply_is_an_error(settings, user, monkeypatch):
+    monkeypatch.setattr(service, "is_active", lambda s: True)
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: "player test is not online")
+    with pytest.raises(system.CommandError, match="not online"):
+        ops.kick(settings, user, "test")
+    assert "kick test" in config.LOG_FILE.read_text()
