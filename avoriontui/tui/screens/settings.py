@@ -3,11 +3,12 @@
               empty = keep); only possible while the server is stopped
   Container - ports, keep backups/images, backup format, Steam Web API key
               (never prefilled; also settable with `avoriontui set-api-key`)
-  Players   - admins (admin.xml, Steam64 ids), whitelist, blacklist (server.ini)
+  Players   - admins (admin.xml, Steam64 ids), whitelist.txt, blacklist.txt (Steam64 ids)
   Access    - TUI users (group avoriontui), new RCON password
 """
 
 import logging
+import re
 from typing import Any
 
 from textual import on
@@ -97,7 +98,9 @@ class SettingsScreen(Screen):
         self._load_ini()
         self.query_one("#admins-info", Static).update(
             f"Admins ({escape(str(s.galaxy_dir / 'admin.xml'))}):\n" + self._admin_lines()
-            + "\n\nWhitelist: " + escape(", ".join(self._players("whitelist")) or "-")
+            + f"\n\nAccess list mode: {escape(server_ini.read_values(s.galaxy_dir / 'server.ini').get('accesslistmode') or '?')}"
+            + " (accessListMode on the Server tab)"
+            + "\nWhitelist: " + escape(", ".join(self._players("whitelist")) or "-")
             + "\nBlacklist: " + escape(", ".join(self._players("blacklist")) or "-"))
         try:
             names = users.list_tui_users()
@@ -256,10 +259,10 @@ class SettingsScreen(Screen):
         def got(text: str | None) -> None:
             if text is None:
                 return
-            names = [n.strip() for n in text.split(",") if n.strip()]
-            app.run_operation(f"Save {kind}", ops.save_player_list, app.settings, app.user, kind, names, quiet=True)
+            ids = [n for n in re.split(r"[,\s]+", text) if n]
+            app.run_operation(f"Save {kind}", ops.save_player_list, app.settings, app.user, kind, ids, quiet=True)
             self.set_timer(2, self.refresh_data)
-        app.push_screen(InputDialog(f"{kind.capitalize()} (comma separated names; server must be stopped):",
+        app.push_screen(InputDialog(f"{kind.capitalize()} (Steam64 ids, comma separated; server must be stopped):",
                                     default=", ".join(current)), got)
 
     @on(Button.Pressed, "#edit-whitelist")

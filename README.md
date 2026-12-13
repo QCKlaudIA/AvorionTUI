@@ -8,7 +8,7 @@ Several admins can use it over SSH at the same time.
 - Runs the server as a systemd service (Podman Quadlet) under a dedicated `avorion` user.
 - Talks to the server through RCON (loopback only): players, save, say, kick, safe stop.
 - Manages **galaxies** (Avorion's saves): create, switch, upload, download, back up, restore.
-- Edits `server.ini`, `admin.xml`, the whitelist / blacklist and the Workshop mods
+- Edits `server.ini`, `admin.xml`, the whitelist / blacklist files and the Workshop mods
   (`modconfig.lua`).
 - Update with automatic switch-back to the old image if the new build does not come up, and
   manual rollback.
@@ -160,7 +160,9 @@ admins, lists, mods) needs the server stopped first.
   kept. Secrets are hidden.
 - **Container**: game and RCON port, backups to keep, images to keep, backup format
   (`tar.gz` or `tar.zst`), Steam Web API key (optional, for Workshop search).
-- **Players**: admins (`admin.xml`, by Steam ID), whitelist and blacklist.
+- **Players**: admins (`admin.xml`), whitelist and blacklist (`whitelist.txt` / `blacklist.txt`), all by
+  Steam64 id. Which list is enforced is `accessListMode` (`Whitelist` or `Blacklist`) on the Server tab.
+  Changes need the server stopped and apply at the next start.
 - **Access**: add and remove TUI users, new RCON password.
 
 ## Mods
@@ -240,7 +242,7 @@ Written and tested without a real Podman host or Avorion server. Check these on 
 the full list is in `QUESTIONS.md`, the plan in `PLAN.md`:
 
 - the `AvorionServer` flags (`--datapath`, `--galaxy-name`, `--port`),
-- the `server.ini` key names the editor knows, including whitelist and blacklist,
+- the `server.ini` key names the editor knows,
 - the RCON commands (`/save /stop /say /kick /ban /players`) and the reply format,
 - whether the pre-seeded RCON password survives the first start,
 - the log line that means "server is ready",

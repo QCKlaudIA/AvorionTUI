@@ -53,16 +53,20 @@ def test_set_admins_writes_admin_xml_only(settings):
     assert [a.steam_id for a in admins.list_admins(settings)] == [A, B]       # unchanged on error
 
 
-def test_player_lists_live_in_server_ini(settings):
-    ini = settings.galaxy_dir / "server.ini"
-    ini.write_text("Name=x\nwhitelist=\nblacklist=old\n")
-    assert admins.list_players(settings, "blacklist") == ["old"] and admins.list_players(settings, "whitelist") == []
-    notes = admins.set_players(settings, "whitelist", ["Jay", " Bob ", "Jay", ""])
-    assert "next start" in notes[0]
-    assert admins.list_players(settings, "whitelist") == ["Jay", "Bob"]
-    assert "Name=x" in ini.read_text() and "blacklist=old" in ini.read_text()
-    for bad in (["a,b"], ["x\ny"], ["n" * 65]):
+def test_player_lists_are_the_txt_files(settings):
+    d = settings.galaxy_dir
+    (d / "blacklist.txt").write_text(f"{A}\n# kept comment\n{B} some name\n")
+    assert admins.list_players(settings, "blacklist") == [A, B] and admins.list_players(settings, "whitelist") == []
+    notes = admins.set_players(settings, "whitelist", [A, f" {B} ", A, ""])
+    assert "next start" in notes[0] and (d / "whitelist.txt").read_text() == f"{A}\n{B}\n"
+    assert oct((d / "whitelist.txt").stat().st_mode & 0o777) == "0o640"
+    admins.set_players(settings, "blacklist", [B, "76561198000000009"])        # A dropped, extra text and comment kept
+    assert (d / "blacklist.txt").read_text() == f"# kept comment\n{B} some name\n76561198000000009\n"
+    admins.set_players(settings, "blacklist", [])
+    assert (d / "blacklist.txt").read_text() == "# kept comment\n"
+    for bad in (["Jay"], ["a,b"], ["123"], ["7656119800000000x"]):
         with pytest.raises(ValueError):
             admins.set_players(settings, "whitelist", bad)
+    assert (d / "whitelist.txt").read_text() == f"{A}\n{B}\n"                   # unchanged on error
     with pytest.raises(ValueError):
         admins.list_players(settings, "friends")

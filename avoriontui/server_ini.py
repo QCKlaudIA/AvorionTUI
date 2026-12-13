@@ -33,8 +33,7 @@ EDITABLE: dict[str, type] = {
     "seed": str,
     "pvp": bool,
     "collisiondamage": float,
-    "whitelist": str,                      # comma separated names (VERIFY)
-    "blacklist": str,
+    "accesslistmode": str,                 # Whitelist / Blacklist; the lists are whitelist.txt / blacklist.txt
 }
 SECRET_KEYS = ("rconPassword", "password")   # never prefilled in the TUI
 RCON_KEY = "rconPassword"

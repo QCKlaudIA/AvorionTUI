@@ -252,12 +252,12 @@ def set_admins(settings: Settings, user: InvokingUser, admins: list) -> list[str
         return notes
 
 
-def save_player_list(settings: Settings, user: InvokingUser, kind: str, names: list[str]) -> list[str]:
+def save_player_list(settings: Settings, user: InvokingUser, kind: str, ids: list[str]) -> list[str]:
     with system.operation_lock(user.name, kind):
         _fresh(settings)
         _need_stopped_galaxy(settings, settings.active_galaxy, f"change the {kind} of")
-        notes = admins_mod.set_players(settings, kind, names)
-        system.audit(user.name, kind, ",".join(names))
+        notes = admins_mod.set_players(settings, kind, ids)
+        system.audit(user.name, kind, ",".join(ids))
         return notes
 
 

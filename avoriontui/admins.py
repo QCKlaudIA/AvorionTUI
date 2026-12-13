@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import server_ini, users
+from . import users
 from .config import Settings
 
 _STEAM_ID_RE = re.compile(r"^7656\d{13}\Z")
@@ -102,7 +102,6 @@ def set_admins(settings: Settings, admins: list[Admin]) -> list[str]:
 
 
 _KINDS = ("whitelist", "blacklist")
-_PLAYER_BAD = re.compile(r"[\x00-\x1f\x7f,]")
 
 
 def _check_kind(kind: str) -> None:
@@ -110,24 +109,62 @@ def _check_kind(kind: str) -> None:
         raise ValueError(f"kind must be one of {_KINDS}")
 
 
-def list_players(settings: Settings, kind: str) -> list[str]:
-    """Names in the galaxy's server.ini (comma separated); [] if the key or file is missing."""
+def _list_path(settings: Settings, kind: str) -> Path:
     _check_kind(kind)
+    return settings.galaxy_dir / f"{kind}.txt"
+
+
+def _line_id(line: str) -> str | None:
+    token = line.split(None, 1)[0] if line.strip() else ""
+    return token if _STEAM_ID_RE.match(token) else None
+
+
+def list_players(settings: Settings, kind: str) -> list[str]:
+    """Steam64 ids in the galaxy's whitelist.txt / blacklist.txt; [] if the file is missing."""
+    path = _list_path(settings, kind)
     try:
-        value = server_ini.get(server_ini.load(settings.galaxy_dir / "server.ini"), kind)
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
-    return [n.strip() for n in (value or "").split(",") if n.strip()]
+    return [i for i in (_line_id(ln) for ln in text.splitlines()) if i]
 
 
-def set_players(settings: Settings, kind: str, names: list[str]) -> list[str]:
-    """Write the list into server.ini (server stopped; applies at the next start)."""
-    _check_kind(kind)
-    clean = list(dict.fromkeys(n.strip() for n in names if n.strip()))
-    for n in clean:
-        if _PLAYER_BAD.search(n) or len(n) > 64:
-            raise ValueError(f"unusable player name {n!r}")
+def set_players(settings: Settings, kind: str, ids: list[str]) -> list[str]:
+    """Write the list (server stopped; the server reads it at start). Lines that carry other
+    text (comments, a name after the id) are kept as they are; ids are validated first."""
+    path = _list_path(settings, kind)
+    wanted = list(dict.fromkeys(validate_steam_id(i) for i in ids if i.strip()))
+    try:
+        old = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except FileNotFoundError:
+        old = []
+    out, present = [], set()
+    for line in old:
+        sid = _line_id(line)
+        if sid is None:
+            if line.strip():
+                out.append(line)
+        elif sid in wanted and sid not in present:
+            out.append(line)
+            present.add(sid)
+    out += [i for i in wanted if i not in present]
     acct = users.get_service_account(settings.service_user)
-    path = settings.galaxy_dir / "server.ini"
-    server_ini.save(path, server_ini.apply(server_ini.load(path), {kind: ",".join(clean)}), acct.uid, acct.gid)
-    return ["Saved to server.ini. The change applies at the next start."]
+    _write_text(path, "\n".join(out) + ("\n" if out else ""), acct.uid, acct.gid)
+    return ["Saved. The change applies at the next start; accessListMode in server.ini decides "
+            "whether the whitelist or the blacklist is used."]
+
+
+def _write_text(path: Path, text: str, uid: int, gid: int) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        os.fchmod(fd, 0o640)
+        os.fchown(fd, uid, gid)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
