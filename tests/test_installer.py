@@ -142,3 +142,20 @@ def test_rollback_and_version_policy(settings, user, fakes, monkeypatch):
         installer.set_version_policy(settings, user, "public", "12a")
     warnings = installer.set_version_policy(settings, user, "beta", "")
     assert settings.branch == "beta" and warnings
+
+
+def test_update_warns_players_at_start_30s_and_10s(settings, user, fakes, monkeypatch):
+    settings.installed_build = "17839201"
+    prepared(settings, fakes, monkeypatch)
+    monkeypatch.setattr(service, "is_active", lambda s: True)
+    monkeypatch.setattr(rcon, "online_players", lambda s: ["jay"])
+    said, slept = [], []
+    monkeypatch.setattr(rcon, "say", lambda s, m: said.append(m))
+    monkeypatch.setattr(installer.time, "sleep", lambda s: slept.append(s))
+    out = list(installer.update(settings, user))                       # default: 60 s warning
+    assert said == [f"Server restarts for an update in {n}s" for n in (60, 30, 10)]
+    assert slept == [30, 20, 10] and sum(slept) == 60
+    assert [l for l in out if "restarting in" in l] == [f"Players online (jay), restarting in {n}s" for n in (60, 30, 10)]
+    said.clear(), slept.clear()
+    list(installer.update(settings, user, warn_seconds=20, force_rebuild=True))   # shorter warning: only the marks below it
+    assert said == ["Server restarts for an update in 20s", "Server restarts for an update in 10s"] and slept == [10, 10]

@@ -197,7 +197,7 @@ RCON password** (server stopped).
 ## Updating Avorion
 
 Server screen, **Update**. The tool builds a new image for the newest build of your branch
-while the server keeps running, backs up the active galaxy, warns the players, saves and
+while the server keeps running, backs up the active galaxy, warns the players (60 s, then again at 30 s and 10 s), saves and
 stops through RCON, and starts the new image. If the new build is not ready in time, the unit
 switches back to the old image on its own. Old images stay for **Rollback** (Settings: images
 to keep). **Branch / pin** switches between branches or pins a build.

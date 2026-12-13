@@ -210,6 +210,9 @@ def _players(settings: Settings) -> list[str]:
         return []
 
 
+WARN_MARKS = (30, 10)          # seconds before an update restart when the players get another message
+
+
 def update(settings: Settings, user: InvokingUser, force_rebuild: bool = False,
            only_if_no_players: bool = False, warn_seconds: int = 60) -> Iterator[str]:
     """New build -> image -> backup active galaxy -> announce -> stop -> unit -> start ->
@@ -236,16 +239,15 @@ def update(settings: Settings, user: InvokingUser, force_rebuild: bool = False,
                 yield f"Players online ({', '.join(players)}); image is built, switching at the next run"
                 return
             if players:
-                try:
-                    rcon.say(settings, f"Server restarts for an update in {warn_seconds}s")
-                except (rcon.RconError, OSError):
-                    pass
-                remaining = warn_seconds
-                while remaining > 0:
-                    yield f"Players online ({', '.join(players)}), restarting in {remaining}s"
-                    step = min(10, remaining)
-                    time.sleep(step)
-                    remaining -= step
+                # announce at the start, then again at 30 s and 10 s before the restart
+                marks = [warn_seconds] + [m for m in WARN_MARKS if m < warn_seconds]
+                for i, mark in enumerate(marks):
+                    try:
+                        rcon.say(settings, f"Server restarts for an update in {mark}s")
+                    except (rcon.RconError, OSError):
+                        pass
+                    yield f"Players online ({', '.join(players)}), restarting in {mark}s"
+                    time.sleep(mark - (marks[i + 1] if i + 1 < len(marks) else 0))
         yield f"Backing up galaxy '{settings.active_galaxy}'"
         if settings.galaxy_dir.is_dir():
             yield f"  {galaxy.backup(settings, settings.active_galaxy).name}"
