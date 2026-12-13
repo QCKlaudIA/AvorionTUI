@@ -139,9 +139,10 @@ def new_galaxy(settings: Settings, user: InvokingUser, name: str, seed: str, dif
     with system.operation_lock(user.name, "new galaxy"):
         acct = _account(settings)
         yield f"Creating galaxy '{name}'"
-        galaxy.create_galaxy(settings, name, seed, difficulty, acct.uid, acct.gid)
-        system.audit(user.name, "new-galaxy", f"{name} seed={seed or '-'} difficulty={difficulty}")
-        yield "Created. Make it the active galaxy and restart the server; the galaxy is generated on that start."
+        path = galaxy.create_galaxy(settings, name, seed, difficulty, acct.uid, acct.gid)
+        used = server_ini.get(server_ini.load(path / "server.ini"), "seed") or seed
+        system.audit(user.name, "new-galaxy", f"{name} seed={used} difficulty={difficulty}")
+        yield f"Created with seed {used}. Make it the active galaxy and restart the server; the galaxy is generated on that start."
 
 
 def set_active_galaxy(settings: Settings, user: InvokingUser, name: str) -> list[str]:

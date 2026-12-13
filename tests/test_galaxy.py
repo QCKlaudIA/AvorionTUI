@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from avoriontui import config, galaxy, rcon, service, system, users
+from avoriontui import config, galaxy, rcon, server_ini, service, system, users
 
 
 @pytest.fixture(autouse=True)
@@ -237,3 +237,13 @@ def test_zst_needs_the_program(settings, monkeypatch):
     with pytest.raises(system.CommandError, match="zstd"):
         galaxy.backup(settings, "g1")
     assert not [p for p in settings.backup_dir.iterdir() if p.name.endswith(".part")]
+
+
+def test_empty_seed_is_drawn_at_random(settings):
+    seeds = set()
+    for name in ("r1", "r2", "r3"):
+        path = galaxy.create_galaxy(settings, name)
+        seed = server_ini.get(server_ini.load(path / "server.ini"), "seed", "Game")
+        assert seed and seed != "0" and len(seed) == 10
+        seeds.add(seed)
+    assert len(seeds) == 3

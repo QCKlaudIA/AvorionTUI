@@ -13,7 +13,9 @@ half galaxy behind.
 
 import os
 import re
+import secrets
 import shutil
+import string
 import subprocess
 import tarfile
 import tempfile
@@ -100,6 +102,10 @@ def _account(uid: int | None, gid: int | None, settings: Settings) -> tuple[int,
     return uid, gid
 
 
+def _random_seed() -> str:
+    return "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(10))
+
+
 def create_galaxy(settings: Settings, name: str, seed: str = "", difficulty: int = 0,
                   uid: int | None = None, gid: int | None = None) -> Path:
     """Make the folder with a server.ini preset (rcon password, seed); the server
@@ -120,8 +126,8 @@ def create_galaxy(settings: Settings, name: str, seed: str = "", difficulty: int
         ini = path / _SERVER_INI
         server_ini.ensure_rcon(ini, uid, gid)
         lines = server_ini.load(ini)
-        if seed:
-            server_ini.put(lines, "Game", "Seed", seed)
+        # the game uses seed 0 when the key is missing, so "random" has to be drawn here
+        server_ini.put(lines, "Game", "Seed", seed or _random_seed())
         if difficulty:
             server_ini.put(lines, "Game", "Difficulty", str(difficulty))
         server_ini.save(ini, lines, uid, gid)
