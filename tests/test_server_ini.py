@@ -1,0 +1,99 @@
+import os
+
+import pytest
+
+from avoriontui import rcon, server_ini
+
+SAMPLE = """; generated
+[Server]
+Name = My Galaxy   ; trailing text stays part of the value in this simple format
+MaxPlayers=10
+Seed=abc
+rconPassword=
+
+[Other]
+Unknown=1
+"""
+
+
+def write(tmp_path, text=SAMPLE):
+    p = tmp_path / "server.ini"
+    p.write_text(text)
+    return p
+
+
+def test_roundtrip_keeps_everything(tmp_path):
+    p = write(tmp_path)
+    lines = server_ini.load(p)
+    assert server_ini.render(lines) == SAMPLE
+    assert server_ini.get(lines, "maxplayers") == "10"
+    assert server_ini.get(lines, "Unknown", "Other") == "1"
+    assert server_ini.get(lines, "Unknown", "Server") is None
+
+
+def test_apply_changes_only_requested_keys_case_insensitive(tmp_path):
+    lines = server_ini.load(write(tmp_path))
+    new = server_ini.apply(lines, {"maxPlayers": "20"})
+    text = server_ini.render(new)
+    assert "MaxPlayers=20" in text and "Unknown=1" in text and "; generated" in text
+    assert text.count("\n") == SAMPLE.count("\n")
+
+
+@pytest.mark.parametrize("changes", [
+    {"maxplayers": "0"}, {"maxplayers": "999"}, {"maxplayers": "ten"}, {"pvp": "maybe"},
+    {"name": "two\nlines"}, {"nonsense": "1"}, {"collisiondamage": "high"},
+])
+def test_apply_rejects_bad_values(tmp_path, changes):
+    with pytest.raises(ValueError):
+        server_ini.apply(server_ini.load(write(tmp_path)), changes)
+
+
+def test_apply_missing_key_is_an_error_not_an_invention(tmp_path):
+    with pytest.raises(ValueError, match="not in server.ini"):
+        server_ini.apply(server_ini.load(write(tmp_path)), {"description": "hi"})
+
+
+def test_save_atomic_mode_and_owner(tmp_path):
+    p = write(tmp_path)
+    server_ini.save(p, server_ini.apply(server_ini.load(p), {"maxplayers": "5"}), os.getuid(), os.getgid())
+    assert "MaxPlayers=5" in p.read_text()
+    assert oct(p.stat().st_mode & 0o777) == "0o640"
+    assert [f.name for f in tmp_path.iterdir()] == ["server.ini"]
+
+
+def test_ensure_rcon_sets_password_once(tmp_path):
+    p = write(tmp_path)
+    pw = server_ini.ensure_rcon(p, os.getuid(), os.getgid())
+    assert len(pw) >= 24 and pw.isalnum()
+    assert rcon.read_password(tmp_path) == pw
+    assert server_ini.ensure_rcon(p, os.getuid(), os.getgid()) == pw           # unchanged
+    new = server_ini.ensure_rcon(p, os.getuid(), os.getgid(), regenerate=True)
+    assert new != pw and rcon.read_password(tmp_path) == new
+    assert "Unknown=1" in p.read_text()
+
+
+def test_ensure_rcon_creates_missing_file(tmp_path):
+    p = tmp_path / "sub" / "server.ini"
+    pw = server_ini.ensure_rcon(p, os.getuid(), os.getgid())
+    assert rcon.read_password(p.parent) == pw
+
+
+def test_rcon_state(tmp_path):
+    p = tmp_path / "server.ini"
+    assert server_ini.rcon_state(p) == "no-file"
+    p.write_text("Name=x\n")
+    assert server_ini.rcon_state(p) == "missing"
+    p.write_text("rconPassword=\n")
+    assert server_ini.rcon_state(p) == "empty"
+    p.write_text("rconPassword=abc\n")
+    assert server_ini.rcon_state(p) == "set"
+
+
+def test_ensure_rcon_logs(tmp_path, caplog):
+    import logging
+    with caplog.at_level(logging.INFO, logger="avoriontui.server_ini"):
+        server_ini.ensure_rcon(tmp_path / "server.ini", os.getuid(), os.getgid())
+        server_ini.ensure_rcon(tmp_path / "server.ini", os.getuid(), os.getgid())
+    text = caplog.text
+    assert "pre-seeded" in text and "already set" in text
+    assert "rconPassword=" not in text                    # the password itself is never logged

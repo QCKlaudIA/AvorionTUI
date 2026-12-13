@@ -1,0 +1,66 @@
+# Avorion dedicated server image.
+#
+#   podman build --target steamcmd -t localhost/avoriontui/steamcmd container/
+#   podman build --target server --build-arg BRANCH=public --build-arg BUILD_ID=<id> \
+#                -t localhost/avoriontui/avorion:public-<id> container/
+#
+# Debian only: the server and SteamCMD are glibc programs (Alpine/gcompat failed for
+# Factorio). SteamCMD needs 32-bit libgcc. Layout follows SatisfactoryTUI's Containerfile.
+
+# ---- steamcmd helper (also used alone for build-id lookups) -----------------
+FROM docker.io/library/debian:stable-slim AS steamcmd
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl lib32gcc-s1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/steamcmd \
+ && curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz -C /opt/steamcmd \
+ && /opt/steamcmd/steamcmd.sh +quit
+ENTRYPOINT ["/opt/steamcmd/steamcmd.sh"]
+
+# ---- download the game ---------------------------------------------------------
+FROM steamcmd AS download
+ARG BRANCH=public
+ARG BUILD_ID
+RUN test -n "$BUILD_ID" || { echo "BUILD_ID build argument is required" >&2; exit 1; }
+# app_info_update first (avoids "Missing configuration"), retry transient failures, and fail
+# unless the downloaded build is the one that was looked up. The default branch is
+# installed without -beta.
+RUN set -eu; \
+    beta=""; [ "$BRANCH" = "public" ] || beta="-beta $BRANCH"; \
+    for attempt in 1 2 3; do \
+        /opt/steamcmd/steamcmd.sh +@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 \
+            +@sSteamCmdForcePlatformType linux +force_install_dir /opt/avorion \
+            +login anonymous +app_info_update 1 +app_update 565060 $beta validate +quit && break; \
+        echo "steamcmd attempt $attempt failed" >&2; \
+        if [ "$attempt" = 3 ]; then cat /root/Steam/logs/*.txt 2>/dev/null | tail -n 40 >&2 || true; exit 1; fi; \
+        sleep 10; \
+    done; \
+    got="$(sed -n 's/^[[:space:]]*"buildid"[[:space:]]*"\([0-9]*\)".*/\1/p' \
+        /opt/avorion/steamapps/appmanifest_565060.acf | head -n1)"; \
+    [ "$got" = "$BUILD_ID" ] \
+        || { echo "downloaded build '$got' but expected '$BUILD_ID' (Steam updated meanwhile?)" >&2; exit 1; }; \
+    rm -rf /opt/avorion/steamapps/downloading /opt/avorion/steamapps/temp
+
+# ---- runtime -------------------------------------------------------------------
+FROM docker.io/library/debian:stable-slim AS server
+ARG BRANCH
+ARG BUILD_ID
+LABEL org.avoriontui.managed=true org.avoriontui.branch=$BRANCH org.avoriontui.build=$BUILD_ID
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tini \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=download /opt/avorion /opt/avorion
+RUN mkdir -p /avorion && chmod 0777 /avorion
+# Smoke test without starting the server (VERIFY: whether `AvorionServer --help` exits on its
+# own, see QUESTIONS.md): the binary is there, and ldd reports no missing shared library.
+# Missing libraries are what broke the Alpine/gcompat Factorio image, so catch them at build time.
+RUN set -eu; cd /opt/avorion; \
+    bin=bin/AvorionServer; \
+    if [ ! -f "$bin" ]; then echo "$bin missing; top level:" >&2; ls -la . bin >&2 || true; exit 1; fi; \
+    chmod 0755 "$bin"; \
+    missing="$(LD_LIBRARY_PATH=/opt/avorion/linux64:/opt/avorion/bin ldd "$bin" 2>&1 | grep 'not found' || true)"; \
+    if [ -n "$missing" ]; then echo "missing shared libraries:" >&2; echo "$missing" >&2; exit 1; fi; \
+    echo "server binary: $bin"
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+EXPOSE 27000/tcp 27000/udp 27003/udp 27020/udp 27021/udp 27015/tcp
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

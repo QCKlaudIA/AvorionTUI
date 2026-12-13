@@ -1,0 +1,166 @@
+"""Minimal Source-RCON client to talk to the running Avorion server.
+
+Protocol code copied from factorioTUI. Avorion enables RCON only when the
+galaxy's server.ini has an rconPassword; server_ini.ensure_rcon() sets a
+random one. RCON is published on 127.0.0.1 only.
+
+VERIFY on a real server: the command names (/save, /stop, /say, /kick, /ban)
+and the output of the player list.
+"""
+
+import re
+import socket
+import struct
+from pathlib import Path
+
+from .config import Settings
+
+SERVERDATA_RESPONSE_VALUE = 0
+SERVERDATA_EXECCOMMAND = 2
+SERVERDATA_AUTH_RESPONSE = 2
+SERVERDATA_AUTH = 3
+_MAX_PACKET = 1 << 20
+
+
+class RconError(RuntimeError):
+    pass
+
+
+def read_password(galaxy_dir: Path) -> str:
+    """rconPassword from <galaxy>/server.ini; RconError if missing or empty."""
+    try:
+        text = (Path(galaxy_dir) / "server.ini").read_text(errors="replace")
+    except OSError as exc:
+        raise RconError(f"cannot read server.ini: {exc}") from exc
+    m = re.search(r"^\s*rconPassword\s*=\s*(\S*)\s*$", text, re.MULTILINE | re.IGNORECASE)
+    if not m or not m.group(1):
+        raise RconError("RCON is disabled (no rconPassword in server.ini)")
+    return m.group(1)
+
+
+def _pack(req_id: int, ptype: int, body: str) -> bytes:
+    payload = struct.pack("<ii", req_id, ptype) + body.encode("utf-8") + b"\x00\x00"
+    return struct.pack("<i", len(payload)) + payload
+
+
+def _recv_exact(sock: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise RconError("connection closed by server")
+        buf += chunk
+    return bytes(buf)
+
+
+def _read_packet(sock: socket.socket) -> tuple[int, int, str]:
+    (size,) = struct.unpack("<i", _recv_exact(sock, 4))
+    if not 10 <= size <= _MAX_PACKET:
+        raise RconError(f"invalid rcon packet size {size}")
+    data = _recv_exact(sock, size)
+    req_id, ptype = struct.unpack("<ii", data[:8])
+    return req_id, ptype, data[8:-2].decode("utf-8", errors="replace")
+
+
+class RconClient:
+    """Context-managed RCON connection."""
+
+    def __init__(self, host: str, port: int, password: str, timeout: float = 5.0):
+        self.host, self.port, self.password, self.timeout = host, port, password, timeout
+        self._sock: socket.socket | None = None
+        self._next_id = 1
+
+    def connect(self) -> None:
+        try:
+            self._sock = socket.create_connection((self.host, self.port), self.timeout)
+            self._sock.settimeout(self.timeout)
+            self._sock.sendall(_pack(1, SERVERDATA_AUTH, self.password))
+            while True:                                  # skip empty RESPONSE_VALUE some servers send first
+                req_id, ptype, _ = _read_packet(self._sock)
+                if ptype == SERVERDATA_AUTH_RESPONSE:
+                    break
+        except (OSError, RconError) as exc:
+            self.close()
+            raise RconError(f"rcon connect failed: {exc}") from exc
+        if req_id == -1:
+            self.close()
+            raise RconError("rcon authentication failed (wrong password)")
+
+    def command(self, cmd: str) -> str:
+        """Send a console command and return the response text."""
+        if self._sock is None:
+            raise RconError("not connected")
+        cmd = " ".join(cmd.splitlines()).strip()        # one command per packet, no injected newlines
+        self._next_id += 1
+        rid = self._next_id
+        try:
+            self._sock.sendall(_pack(rid, SERVERDATA_EXECCOMMAND, cmd))
+            while True:
+                req_id, ptype, body = _read_packet(self._sock)
+                if req_id == rid and ptype == SERVERDATA_RESPONSE_VALUE:
+                    return body
+        except OSError as exc:
+            raise RconError(f"rcon command failed: {exc}") from exc
+
+    def close(self) -> None:
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+            self._sock = None
+
+    def __enter__(self) -> "RconClient":
+        self.connect()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+
+def send(settings: Settings, cmd: str) -> str:
+    """Open a connection with the settings, send one command."""
+    with RconClient("127.0.0.1", settings.rcon_port, read_password(settings.galaxy_dir)) as c:
+        return c.command(cmd)
+
+
+def _safe_text(message: str) -> str:
+    """One line; a leading '/' is neutralised so a message cannot run a command."""
+    message = " ".join(message.split())
+    if not message:
+        raise ValueError("empty message")
+    return "> " + message if message.startswith("/") else message
+
+
+def online_players(settings: Settings) -> list[str]:
+    """Names of players online; [] if the server is not reachable.
+
+    PLAN/VERIFY: command and output format. Until checked on a real server
+    this parses one name per line after a header line.
+    """
+    try:
+        text = send(settings, "/players")
+    except (RconError, OSError):
+        return []
+    return [ln.strip() for ln in text.splitlines()[1:] if ln.strip()]
+
+
+def save_now(settings: Settings) -> None:
+    send(settings, "/save")
+
+
+def stop_server(settings: Settings) -> None:
+    """Save and exit cleanly (VERIFY that /stop saves)."""
+    send(settings, "/stop")
+
+
+def say(settings: Settings, message: str) -> None:
+    send(settings, f"/say {_safe_text(message)}")
+
+
+def kick(settings: Settings, name: str, reason: str = "") -> None:
+    send(settings, f"/kick {_safe_text(name)} {' '.join(reason.split())}".rstrip())
+
+
+def ban(settings: Settings, name: str, reason: str = "") -> None:
+    send(settings, f"/ban {_safe_text(name)} {' '.join(reason.split())}".rstrip())
