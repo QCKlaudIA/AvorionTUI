@@ -108,3 +108,26 @@ def test_say_never_runs_a_command(settings):
     rcon.say(settings, "/stop")
     srv.thread.join(2)
     assert srv.received == ["/say > /stop"]
+
+
+@pytest.mark.parametrize("text,names", [
+    ("", []),
+    ("Players online (2):\n  alice\n  bob", ["alice", "bob"]),
+    ("Players: 0", []),
+    ("Players (1):\n1. alice", ["alice"]),
+    ("alice\nbob\n", ["alice", "bob"]),
+    ("------\n#1 Player_One\n- Player One", ["Player_One", "Player One"]),
+    ("Player", []),
+])
+def test_parse_players(text, names):
+    assert rcon.parse_players(text) == names
+
+
+def test_unparsed_reply_is_logged_once(settings, caplog, monkeypatch):
+    import logging
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: "Something else entirely: 0\n=====")
+    monkeypatch.setattr(rcon, "parse_players", lambda text: [])
+    rcon._last_unparsed = ""
+    with caplog.at_level(logging.INFO, logger="avoriontui.rcon"):
+        assert rcon.online_players(settings) == [] and rcon.online_players(settings) == []
+    assert caplog.text.count("without player names") == 1 and "Something else" in caplog.text

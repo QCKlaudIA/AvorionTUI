@@ -8,12 +8,15 @@ VERIFY on a real server: the command names (/save, /stop, /say, /kick, /ban)
 and the output of the player list.
 """
 
+import logging
 import re
 import socket
 import struct
 from pathlib import Path
 
 from .config import Settings
+
+log = logging.getLogger(__name__)
 
 SERVERDATA_RESPONSE_VALUE = 0
 SERVERDATA_EXECCOMMAND = 2
@@ -132,17 +135,42 @@ def _safe_text(message: str) -> str:
     return "> " + message if message.startswith("/") else message
 
 
+_HEADER_RE = re.compile(r"^players?(\s+(online|connected|list))?\s*(\(\d+\)|\d+)?\s*:?\s*(\d+)?$", re.IGNORECASE)
+_SEPARATOR_RE = re.compile(r"^[-=+|_\s]+$")
+_INDEX_RE = re.compile(r"^(\d+\s*[.):]|#\s*\d+|[-*\u2022])\s*")
+_last_unparsed = ""
+
+
+def parse_players(text: str) -> list[str]:
+    """Player names out of the reply to /players: one per non-empty line, minus header and
+    separator lines and a leading list index. VERIFY against a real reply (QUESTIONS.md)."""
+    names = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or _SEPARATOR_RE.match(line) or _HEADER_RE.match(line):
+            continue
+        line = _INDEX_RE.sub("", line).strip()
+        if line:
+            names.append(line)
+    return names
+
+
 def online_players(settings: Settings) -> list[str]:
     """Names of players online; [] if the server is not reachable.
 
-    PLAN/VERIFY: command and output format. Until checked on a real server
-    this parses one name per line after a header line.
+    VERIFY: the format of the /players reply. When a reply yields no names it is written to
+    app.log (once per distinct text) so the parser can be fixed from a real example.
     """
+    global _last_unparsed
     try:
         text = send(settings, "/players")
     except (RconError, OSError):
         return []
-    return [ln.strip() for ln in text.splitlines()[1:] if ln.strip()]
+    names = parse_players(text)
+    if not names and text.strip() and text != _last_unparsed:
+        _last_unparsed = text
+        log.info("/players reply without player names: %r", text[:500])
+    return names
 
 
 def save_now(settings: Settings) -> None:
