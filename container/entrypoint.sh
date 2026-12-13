@@ -24,6 +24,25 @@ validate_env() {
     done
 }
 
+# The game ignores $HOME: it calls getpwuid(getuid()) and, without a usable home, stops with
+# "Could not find a suitable directory for saving files" (tried path "/"). The container runs
+# as the host's service user, an arbitrary uid, so write its passwd entry (/etc/passwd is made
+# writable in the image). Home is the mounted $DATA/home.
+ensure_passwd_entry() {
+    uid=$(id -u); gid=$(id -g)
+    passwd="${PASSWD_FILE:-/etc/passwd}"
+    home="$DATA/home"
+    export HOME="$home"
+    [ "$uid" != 0 ] || return 0
+    [ -w "$passwd" ] || { echo "entrypoint: $passwd is not writable, the server may not find a home directory" >&2; return 0; }
+    mkdir -p "$home" 2>/dev/null || echo "entrypoint: cannot create $home" >&2
+    tmp="${TMPDIR:-/tmp}/passwd.$$"
+    grep -v "^[^:]*:[^:]*:$uid:" "$passwd" > "$tmp" || true
+    echo "avorion:x:$uid:$gid:Avorion server:$home:/bin/sh" >> "$tmp"
+    cat "$tmp" > "$passwd"
+    rm -f "$tmp"
+}
+
 # Make server.ini's rconPort match RCON_PORT (the unit publishes that port). Replaces an
 # existing key, else adds it right after rconPassword (same section); touches nothing else.
 sync_rcon_port() {
@@ -57,8 +76,6 @@ start_server() {
 }
 
 validate_env
-# the container user has no passwd entry, so HOME would be / (not writable): the server stops with
-# "Could not find a suitable directory for saving files". The unit sets HOME to a mounted dir.
-[ -d "${HOME:-/}" ] && [ -w "${HOME:-/}" ] && [ "${HOME:-/}" != "/" ] || export HOME=/tmp
+ensure_passwd_entry
 mkdir -p "$GALAXIES"
 start_server

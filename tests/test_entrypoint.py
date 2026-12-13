@@ -79,10 +79,21 @@ def test_ini_without_password_is_left_alone(tmp_path):
     assert run_entrypoint(tmp_path).returncode == 0 and ini.read_text() == "name=X\n"
 
 
-def test_unwritable_home_falls_back_to_tmp(tmp_path):
+def test_passwd_entry_written_for_current_uid(tmp_path):
+    passwd = tmp_path / "passwd"
+    passwd.write_text(f"root:x:0:0:root:/root:/bin/sh\nold:x:{os.getuid()}:5:stale:/:/bin/false\n")
+    res = run_entrypoint(tmp_path, PASSWD_FILE=str(passwd))
+    assert res.returncode == 0, res.stderr
+    lines = passwd.read_text().splitlines()
+    assert lines[0].startswith("root:") and len(lines) == 2                    # stale entry for the uid replaced
+    assert lines[1] == f"avorion:x:{os.getuid()}:{os.getgid()}:Avorion server:{tmp_path}/data/home:/bin/sh"
+    assert (tmp_path / "data" / "home").is_dir()
+
+
+def test_home_is_set_and_unwritable_passwd_is_not_fatal(tmp_path):
     fake = tmp_path / "homefake"
     fake.write_text('#!/bin/sh\necho "$HOME"\n')
     fake.chmod(0o755)
-    for home, want in (("/", "/tmp"), ("/nonexistent-home", "/tmp"), (str(tmp_path), str(tmp_path))):
-        res = run_entrypoint(tmp_path, SERVER_CMD=str(fake), HOME=home)
-        assert res.returncode == 0 and res.stdout.strip() == want, (home, res.stdout, res.stderr)
+    res = run_entrypoint(tmp_path, SERVER_CMD=str(fake), HOME="/", PASSWD_FILE=str(tmp_path / "nope" / "passwd"))
+    assert res.returncode == 0 and res.stdout.strip() == f"{tmp_path}/data/home"
+    assert "not writable" in res.stderr

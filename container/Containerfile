@@ -51,6 +51,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=download /opt/avorion /opt/avorion
 RUN mkdir -p /avorion && chmod 0777 /avorion
+# The container runs as the host's service user (an arbitrary uid). The game finds its home with
+# getpwuid(getuid()), ignores $HOME, and stops with "Could not find a suitable directory for
+# saving files" if there is no entry. The entrypoint writes one, so the file must be writable.
+RUN chmod 0666 /etc/passwd
 # Smoke test without starting the server (VERIFY: whether `AvorionServer --help` exits on its
 # own, see QUESTIONS.md): the binary is there, and ldd reports no missing shared library.
 # Missing libraries are what broke the Alpine/gcompat Factorio image, so catch them at build time.
