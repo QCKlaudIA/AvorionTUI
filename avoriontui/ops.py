@@ -99,7 +99,10 @@ def _player_action(settings: Settings, user: InvokingUser, action: str, name: st
         system.audit(user.name, action, " ".join(name.split()))
         if _PLAYER_FAILED.search(reply):                 # e.g. "player test is not online" (seen on a real server)
             raise system.CommandError(reply[:200])
-        return [reply[:200]] if reply else [f"{action}: sent for {name}"]
+        lines = [reply[:200]] if reply else [f"{action}: sent for {name}"]
+        if action in ("ban", "unban"):
+            lines.append("Kept in memory; blacklist.txt is written when the server stops.")
+        return lines
 
 
 def kick(settings: Settings, user: InvokingUser, name: str) -> list[str]:

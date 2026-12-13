@@ -105,10 +105,12 @@ class PlayerPickerDialog(ModalScreen["str | None"]):
     """
     BINDINGS = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, prompt: str, names: list[str]):
+    def __init__(self, prompt: str, names: list[str], values: list[str] | None = None):
+        """`names` are shown; the chosen entry returns the same position of `values` (default: the name)."""
         super().__init__()
         self._prompt = prompt
         self._names = list(names)
+        self._values = list(values) if values is not None else list(names)
 
     def compose(self) -> ComposeResult:
         with Vertical():
@@ -123,7 +125,7 @@ class PlayerPickerDialog(ModalScreen["str | None"]):
 
     @on(OptionList.OptionSelected)
     def _picked(self, event: OptionList.OptionSelected) -> None:
-        self.dismiss(self._names[event.option_index])
+        self.dismiss(self._values[event.option_index])
 
     @on(Button.Pressed, "#cancel")
     def action_cancel(self) -> None:

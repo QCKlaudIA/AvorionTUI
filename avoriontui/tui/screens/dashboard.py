@@ -15,7 +15,7 @@ from textual.markup import escape
 from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Static
 
-from ... import installer, ops, rcon, server_ini, service, system
+from ... import admins, installer, ops, rcon, server_ini, service, system
 from ..widgets.dialogs import ConfirmDialog, InputDialog, PlayerPickerDialog
 
 log = logging.getLogger(__name__)
@@ -164,12 +164,23 @@ class DashboardScreen(Screen):
         def run(name: str) -> None:
             app.run_operation(verb, getattr(ops, action), app.settings, app.user, name, quiet=True)
 
-        if action == "unban":                                  # banned players are offline: type the name
-            def typed(name: str | None) -> None:
-                if name and name.strip():
-                    run(name.strip())
-            app.push_screen(InputDialog("Player name to unban (not case sensitive):",
-                                        validator=lambda v: None if v.strip() else "empty"), typed)
+        if action == "unban":                                  # banned players are offline: pick from the blacklist
+            try:
+                entries = admins.list_entries(app.settings, "blacklist")
+            except (OSError, ValueError):
+                entries = []
+            if not entries:
+                self.notify("The blacklist is empty. The running game writes blacklist.txt when it stops, "
+                            "so bans made since the last stop are not listed yet.", severity="warning", timeout=10)
+                return
+
+            def unban_picked(value: str | None) -> None:
+                if value:
+                    app.push_screen(ConfirmDialog(f"Unban [b]{escape(value)}[/b]?"),
+                                    lambda ok: run(value) if ok else None)
+            labels = [f"{e.name}  ({e.steam_id})" if e.name else e.steam_id for e in entries]
+            app.push_screen(PlayerPickerDialog(f"Blacklist ({len(entries)}): choose who to unban", labels,
+                                               [e.name or e.steam_id for e in entries]), unban_picked)
             return
         names = list(self._names)
         if not names:

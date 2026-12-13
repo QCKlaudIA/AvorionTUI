@@ -138,6 +138,7 @@ def _safe_text(message: str) -> str:
 _HEADER_RE = re.compile(r"^players?(\s+(online|connected|list))?\s*(\(\d+\)|\d+)?\s*:?\s*(\d+)?$", re.IGNORECASE)
 # "Online players (1): NAME" (seen on a real server): header and names on one line
 _INLINE_RE = re.compile(r"^(?:online\s+)?players?(?:\s+online)?\s*(?:\((\d+)\))?\s*:\s*(.*)$", re.IGNORECASE)
+_STEAM_ID_RE = re.compile(r"^7656\d{13}\Z")
 _SEPARATOR_RE = re.compile(r"^[-=+|_\s]+$")
 _INDEX_RE = re.compile(r"^(\d+\s*[.):]|#\s*\d+|[-*\u2022])\s*")
 _last_unparsed = ""
@@ -211,5 +212,9 @@ def ban(settings: Settings, name: str) -> str:
     return _player_command(settings, "ban", name)
 
 
-def unban(settings: Settings, name: str) -> str:
-    return _player_command(settings, "unban", name)
+def unban(settings: Settings, name_or_id: str) -> str:
+    """By name (/unban). A Steam64 id (a list entry without a name) goes through the blacklist
+    command as the whitelist's `-r --id` does (VERIFY, QUESTIONS.md)."""
+    if _STEAM_ID_RE.match(name_or_id.strip()):
+        return send(settings, f"/blacklist -r --id {name_or_id.strip()}")
+    return _player_command(settings, "unban", name_or_id)

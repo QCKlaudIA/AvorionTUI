@@ -70,3 +70,13 @@ def test_player_lists_are_the_txt_files(settings):
     assert (d / "whitelist.txt").read_text() == f"{A}\n{B}\n"                   # unchanged on error
     with pytest.raises(ValueError):
         admins.list_players(settings, "friends")
+
+
+def test_list_entries_read_names_and_fall_back_to_ids(settings):
+    d = settings.galaxy_dir
+    assert admins.list_entries(settings, "blacklist") == []
+    (d / "blacklist.txt").write_text(f"{A} Some Pilot\n# comment\n{B}\nnot an id\n")
+    entries = admins.list_entries(settings, "blacklist")
+    assert [(e.steam_id, e.name, e.label) for e in entries] == [(A, "Some Pilot", "Some Pilot"), (B, "", B)]
+    admins.set_players(settings, "blacklist", [A])                   # editing keeps the game's "<id> <name>" text
+    assert (d / "blacklist.txt").read_text() == f"{A} Some Pilot\n# comment\nnot an id\n"

@@ -138,3 +138,11 @@ def test_unparsed_reply_is_logged_once(settings, caplog, monkeypatch):
     with caplog.at_level(logging.INFO, logger="avoriontui.rcon"):
         assert rcon.online_players(settings) == [] and rcon.online_players(settings) == []
     assert caplog.text.count("without player names") == 1 and "Something else" in caplog.text
+
+
+def test_unban_by_name_or_steam_id(settings, monkeypatch):
+    sent = []
+    monkeypatch.setattr(rcon, "send", lambda s, cmd: sent.append(cmd) or "ok")
+    rcon.unban(settings, " Some  Pilot ")
+    rcon.unban(settings, "76561198000000001")
+    assert sent == ["/unban Some Pilot", "/blacklist -r --id 76561198000000001"]

@@ -102,8 +102,10 @@ class SettingsScreen(Screen):
             f"Admins ({escape(str(s.galaxy_dir / 'admin.xml'))}):\n" + self._admin_lines()
             + f"\n\nAccess list mode: {escape(server_ini.read_values(s.galaxy_dir / 'server.ini').get('accesslistmode') or '?')}"
             + " (accessListMode on the Server tab)"
-            + "\nWhitelist: " + escape(", ".join(self._players("whitelist")) or "-")
-            + "\nBlacklist: " + escape(", ".join(self._players("blacklist")) or "-"))
+            + "\n\nWhitelist:\n" + self._entry_lines("whitelist")
+            + "\n\nBlacklist:\n" + self._entry_lines("blacklist")
+            + "\n\n[dim]The running game keeps both lists in memory and writes the files when it stops, so "
+              "changes made in its own console show up here after a stop.[/dim]")
         try:
             names = users.list_tui_users()
         except Exception as exc:
@@ -120,6 +122,13 @@ class SettingsScreen(Screen):
         except (OSError, ValueError) as exc:
             return f"  [red]{escape(str(exc))}[/red]"
         return "\n".join(f"  {escape(a.steam_id)}  {escape(a.name)}" for a in found) or "  [dim]none[/dim]"
+
+    def _entry_lines(self, kind: str) -> str:
+        try:
+            found = admins.list_entries(self.app.settings, kind)
+        except (OSError, ValueError):
+            found = []
+        return "\n".join(f"  {escape(e.steam_id)}  {escape(e.name)}" for e in found) or "  [dim]none[/dim]"
 
     def _players(self, kind: str) -> list[str]:
         try:

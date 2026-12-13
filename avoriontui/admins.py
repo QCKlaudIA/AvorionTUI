@@ -119,6 +119,34 @@ def _line_id(line: str) -> str | None:
     return token if _STEAM_ID_RE.match(token) else None
 
 
+@dataclass
+class ListEntry:
+    steam_id: str
+    name: str = ""            # the game writes "<id> <name>"; empty if the line has only the id
+
+    @property
+    def label(self) -> str:
+        """Name for display, the id as fallback."""
+        return self.name or self.steam_id
+
+
+def list_entries(settings: Settings, kind: str) -> list[ListEntry]:
+    """The galaxy's whitelist.txt / blacklist.txt as read right now. The running game keeps changes
+    (also bans made in its own console) in memory and writes the files when it shuts down, so
+    this is current after a stop. Lines are '<steam64 id> <name>'."""
+    path = _list_path(settings, kind)
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    entries: list[ListEntry] = []
+    for line in text.splitlines():
+        sid = _line_id(line)
+        if sid:
+            entries.append(ListEntry(sid, line.strip()[len(sid):].strip()))
+    return entries
+
+
 def list_players(settings: Settings, kind: str) -> list[str]:
     """Steam64 ids in the galaxy's whitelist.txt / blacklist.txt; [] if the file is missing."""
     path = _list_path(settings, kind)

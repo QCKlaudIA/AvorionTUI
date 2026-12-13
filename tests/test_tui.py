@@ -333,3 +333,37 @@ def test_kick_without_players_only_notifies(settings, user, env, monkeypatch):
         assert isinstance(app.screen, dashboard.DashboardScreen)
         assert any("No players" in n.message for n in app._notifications)
     _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_unban_picks_from_blacklist_names(settings, user, env, monkeypatch):
+    from avoriontui.tui.widgets.dialogs import ConfirmDialog, PlayerPickerDialog
+    _patch(monkeypatch)
+    (settings.galaxy_dir / "blacklist.txt").write_text("76561198000000001 Some Pilot\n76561198000000002\n")
+    sent = []
+    monkeypatch.setattr(ops, "unban", lambda s, u, name: sent.append(name) or ["ok"])
+
+    async def body(app, pilot):
+        await pilot.pause(0.4)
+        app.screen.query_one("#unban").press()
+        await pilot.pause()
+        assert isinstance(app.screen, PlayerPickerDialog) and app.screen.query_one("#players").option_count == 2
+        await pilot.press("down", "enter")                       # the entry without a name: the id is used
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmDialog)
+        app.screen.query_one("#yes").press()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        assert sent == ["76561198000000002"]
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)
+
+
+def test_unban_with_empty_blacklist_explains(settings, user, env, monkeypatch):
+    _patch(monkeypatch)
+
+    async def body(app, pilot):
+        await pilot.pause(0.4)
+        app.screen.query_one("#unban").press()
+        await pilot.pause()
+        assert isinstance(app.screen, dashboard.DashboardScreen)
+        assert any("blacklist is empty" in n.message for n in app._notifications)
+    _run(lambda: tui_app.AvorionTUI(settings, user), body)
