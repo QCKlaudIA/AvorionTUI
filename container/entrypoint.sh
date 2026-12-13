@@ -5,7 +5,8 @@
 #   RCON_PORT     RCON port (published on loopback only)
 #   SERVER_CMD    (optional, tests only) replaces the server binary; receives the same arguments
 # Name, max players, password, admins live in the galaxy folder (server.ini, admin.xml).
-# VERIFY every flag against `AvorionServer --help` on a real server (QUESTIONS.md).
+# The server has no --rcon-port flag: rconPort is a server.ini key, set below.
+# VERIFY the other flags against `AvorionServer --help` on a real server (QUESTIONS.md).
 set -eu
 
 DATA=/avorion
@@ -23,11 +24,33 @@ validate_env() {
     done
 }
 
+# Make server.ini's rconPort match RCON_PORT (the unit publishes that port). Replaces an
+# existing key, else adds it right after rconPassword (same section); touches nothing else.
+sync_rcon_port() {
+    ini="$GALAXIES/$GALAXY/server.ini"
+    [ -f "$ini" ] || { echo "entrypoint: no $ini yet, the server will use its default rconPort" >&2; return 0; }
+    tmp="$ini.entrypoint.$$"
+    awk -v port="$RCON_PORT" '
+        tolower($0) ~ /^[ \t]*rconport[ \t]*=/ { print "rconPort=" port; done = 1; next }
+        { print }
+        tolower($0) ~ /^[ \t]*rconpassword[ \t]*=/ { pw = NR }
+    ' "$ini" > "$tmp" || { rm -f "$tmp"; return 0; }
+    if ! grep -qi '^[[:space:]]*rconport[[:space:]]*=' "$tmp"; then
+        awk -v port="$RCON_PORT" '
+            { print }
+            tolower($0) ~ /^[ \t]*rconpassword[ \t]*=/ { print "rconPort=" port }
+        ' "$ini" > "$tmp" || { rm -f "$tmp"; return 0; }
+    fi
+    cat "$tmp" > "$ini"            # in place: keeps owner, mode and SELinux label
+    rm -f "$tmp"
+}
+
 start_server() {
+    sync_rcon_port
     cd /opt/avorion
     export LD_LIBRARY_PATH="/opt/avorion/linux64:/opt/avorion/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     set -- --datapath "$GALAXIES" --galaxy-name "$GALAXY" \
-           --port "$PORT" --rcon-port "$RCON_PORT"
+           --port "$PORT"
     # the RCON password is only read from the galaxy's server.ini (never on the command line:
     # `ps` would show it)
     exec "${SERVER_CMD:-/opt/avorion/bin/AvorionServer}" "$@"

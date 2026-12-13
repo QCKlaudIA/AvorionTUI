@@ -30,7 +30,8 @@ def test_builds_arguments(tmp_path):
     args = res.stdout.splitlines()
     assert args[:2] == ["--datapath", f"{tmp_path}/data/galaxies"]
     assert ["--galaxy-name", "my_galaxy"] == args[2:4]
-    assert args[args.index("--port") + 1] == "27000" and args[args.index("--rcon-port") + 1] == "27015"
+    assert args[args.index("--port") + 1] == "27000"
+    assert "--rcon-port" not in args
     assert not {"--server-name", "--max-players", "--admin"} & set(args)       # those live in server.ini / admin.xml
     assert (tmp_path / "data" / "galaxies").is_dir()
     assert "rcon-password" not in res.stdout                            # never on the command line
@@ -47,3 +48,32 @@ def test_extra_environment_is_not_passed_on(tmp_path):
 def test_rejects_bad_environment(tmp_path, env):
     res = run_entrypoint(tmp_path, **env)
     assert res.returncode != 0 and "entrypoint:" in res.stderr
+
+
+def _ini(tmp_path, text):
+    d = tmp_path / "data" / "galaxies" / "my_galaxy"
+    d.mkdir(parents=True)
+    (d / "server.ini").write_text(text)
+    return d / "server.ini"
+
+
+def test_rcon_port_added_after_password(tmp_path):
+    ini = _ini(tmp_path, "rconPassword=pw\n[Administration]\nname=X\n")
+    assert run_entrypoint(tmp_path, RCON_PORT="28015").returncode == 0
+    assert ini.read_text() == "rconPassword=pw\nrconPort=28015\n[Administration]\nname=X\n"
+
+
+def test_rcon_port_replaced_in_place(tmp_path):
+    ini = _ini(tmp_path, "# c\nRconPort = 1\nrconPassword=pw\nrconPort=2\n")
+    assert run_entrypoint(tmp_path).returncode == 0
+    assert ini.read_text() == "# c\nrconPort=27015\nrconPassword=pw\nrconPort=27015\n"
+
+
+def test_missing_ini_still_starts(tmp_path):
+    res = run_entrypoint(tmp_path)
+    assert res.returncode == 0 and "no " in res.stderr
+
+
+def test_ini_without_password_is_left_alone(tmp_path):
+    ini = _ini(tmp_path, "name=X\n")
+    assert run_entrypoint(tmp_path).returncode == 0 and ini.read_text() == "name=X\n"

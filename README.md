@@ -238,7 +238,7 @@ sudo ./scripts/uninstall.sh --purge  # removes those too
 Written and tested without a real Podman host or Avorion server. Check these on the first run;
 the full list is in `QUESTIONS.md`, the plan in `PLAN.md`:
 
-- the `AvorionServer` flags (`--datapath`, `--galaxy-name`, `--port`, `--rcon-port`),
+- the `AvorionServer` flags (`--datapath`, `--galaxy-name`, `--port`),
 - the `server.ini` key names the editor knows, including whitelist and blacklist,
 - the RCON commands (`/save /stop /say /kick /ban /players`) and the reply format,
 - whether the pre-seeded RCON password survives the first start,
